@@ -4,8 +4,8 @@
  * As tiles do mapa vão direto para a rede (precisam de internet).
  * Ao mudar qualquer arquivo do app, aumente a versão em CACHE para renovar o cache.
  */
-const CACHE = 'ms-v4';
-const CASCA = ['./', 'index.html', 'style.css', 'app.js', 'nuvem.js', 'vendor/supabase.js', 'manifest.webmanifest', 'icon.svg', 'vendor/leaflet.js', 'vendor/leaflet.css'];
+const CACHE = 'ms-v5';
+const CASCA = ['./', 'index.html', 'style.css', 'app.js', 'nuvem.js', 'avatar.js', 'vendor/supabase.js', 'manifest.webmanifest', 'icon.svg', 'vendor/leaflet.js', 'vendor/leaflet.css'];
 
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(CASCA).then(() => c.add('config.js').catch(() => {}))));

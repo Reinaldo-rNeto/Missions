@@ -13,6 +13,10 @@
  *  - Precisa de internet?  O app abre offline (service worker); só as tiles do mapa precisam.
  *  - Precisa de chave de API?  Não. Leaflet + OpenStreetMap são gratuitos.
  *  - Tem sincronização?  Sim, opcional (nuvem.js + Supabase). Sem login, tudo segue local.
+ *  - Como vira "a pé" ou "de carro"?  Pela velocidade do GPS: acima de ~12 km/h por 2 leituras seguidas é carro.
+ *  - Minha posição vai para o parceiro sozinha?  Não: só depois de ligar "Compartilhar posição" no painel Casal.
+ *  - Nível do casal?  Pontos = 2 por dia juntos + 10 por missão cumprida (ver NIVEIS_CASAL).
+ *  - Como testar sem andar?  Abrir http://localhost:8080/?sim=1 (boneco anda sozinho, a pé e de carro, e um parceiro falso aparece).
  */
 'use strict';
 
@@ -25,7 +29,7 @@ const CENTRO_PADRAO = [-8.0476, -34.877]; // Recife, usado se não houver GPS
 function seed(centro) {
   const [lat, lng] = centro;
   return {
-    t: 0, money: 0, xp: 0, level: 1, activeId: null,
+    t: 0, money: 0, xp: 0, level: 1, activeId: null, desde: Date.now(), feitas: 0,
     missions: [
       { id: 1, title: 'Traga um café para ela', desc: 'Um café gelado, por favor. Estou com muito sono.',
         kind: 'secundaria', reward: 30, lat: lat + 0.004, lng: lng + 0.003, status: 'livre' },
@@ -50,6 +54,8 @@ function save() {
 }
 
 let state = load();
+// Estados antigos não tinham data de início nem contador de missões cumpridas
+if (state) { if (!state.desde) state.desde = Date.now(); if (typeof state.feitas !== 'number') state.feitas = state.missions.filter(m => m.status === 'concluida').length; }
 
 /* ---------- Mapa ---------- */
 
@@ -59,15 +65,14 @@ L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
   maxZoom: 19, attribution: '&copy; OpenStreetMap',
 }).addTo(map);
 
-let meMarker = null;
+let meMarker = null;     // meu boneco no mapa
 function locate(first) {
   if (!navigator.geolocation) { if (first && !state) { state = seed(CENTRO_PADRAO); saveRaw(); renderAll(); } return; }
   navigator.geolocation.getCurrentPosition(pos => {
     const c = [pos.coords.latitude, pos.coords.longitude];
     if (!state) { state = seed(c); saveRaw(); }
     map.setView(c, 16);
-    if (meMarker) meMarker.setLatLng(c);
-    else meMarker = L.marker(c, { icon: L.divIcon({ className: '', html: '<div class="me"></div>', iconSize: [14, 14] }) }).addTo(map);
+    atualizarMinhaPosicao(c, pos.coords.speed, pos.timestamp);
     renderAll();
   }, () => {
     // Sem permissão de GPS: cria as missões de exemplo no centro padrão
@@ -123,7 +128,7 @@ function concluir(id) {
   const m = state.missions.find(x => x.id === id);
   if (!m || m.status !== 'ativa') return;
   m.status = 'concluida'; state.activeId = null;
-  state.money += m.reward;
+  state.money += m.reward; state.feitas = (state.feitas || 0) + 1;
   state.xp += m.kind === 'principal' ? 150 : 50;
   let subiu = false;
   while (state.xp >= xpParaProximo(state.level)) { state.xp -= xpParaProximo(state.level); state.level++; subiu = true; }
@@ -149,6 +154,8 @@ const marcadores = new Map();
 function renderHud() {
   $('hudMoney').textContent = money(state.money);
   $('hudLevel').textContent = 'NÍVEL ' + state.level;
+  const nc = nivelCasal();
+  $('hudCasal').textContent = 'Casal nv ' + nc.nivel + ': ' + nc.nome;
   $('xpFill').style.width = Math.min(100, state.xp / xpParaProximo(state.level) * 100) + '%';
 }
 
@@ -215,7 +222,9 @@ function openSheet(view) {
   $('viewList').hidden = view !== 'list';
   $('viewForm').hidden = view !== 'form';
   $('viewCloud').hidden = view !== 'cloud';
-  $('sheetTitle').textContent = { list: 'Missões', form: 'Nova missão', cloud: 'Casal' }[view];
+  $('viewAvatar').hidden = view !== 'avatar';
+  $('sheetTitle').textContent = { list: 'Missões', form: 'Nova missão', cloud: 'Casal', avatar: 'Meu boneco' }[view];
+  if (view === 'avatar') renderAvatar();
   if (view === 'list') renderList();
   if (view === 'cloud') renderCloud();
 }
@@ -241,6 +250,7 @@ $('btnList').onclick = () => openSheet('list');
 $('btnNew').onclick = () => { localEscolhido = null; mostrarLocal(); $('viewForm').reset(); openSheet('form'); };
 $('btnLocate').onclick = () => locate(false);
 $('btnCloud').onclick = () => openSheet('cloud');
+$('btnAvatar').onclick = () => openSheet('avatar');
 $('sheetClose').onclick = closeSheet;
 $('fPlace').onclick = escolherLocal;
 
@@ -298,25 +308,253 @@ function renderCloud() {
     box.append(
       el('p', 'place-info', 'Você: ' + (i.nome || i.email) + '  |  Parceiro(a): ' + (i.parceiro || 'aguardando entrar')),
       el('p', 'place-info', 'Código do casal: ' + i.codigo),
+      blocoNivelCasal(),
       campo('cNome', 'Seu nome', { maxLength: 30, value: i.nome }),
       botao('Salvar nome', () => Nuvem.definirNome($('cNome').value.trim())),
+      botao(compartilhando() ? 'Parar de compartilhar posição' : 'Compartilhar posição', alternarCompartilhar, !compartilhando()),
       botao('Sair', () => Nuvem.sair()),
     );
   }
   box.appendChild(msg);
 }
 
+/* ---------- Nível do casal (dias juntos + missões cumpridas) ---------- */
+
+// Pontos mínimos de cada nível e o nome dele
+const NIVEIS_CASAL = [
+  [0, 'Primeiro encontro'], [40, 'Namorando'], [120, 'Parceiros'], [260, 'Cúmplices'],
+  [450, 'Alma gêmea'], [700, 'Inseparáveis'], [1000, 'Lenda do casal'],
+];
+
+function nivelCasal() {
+  const dias = Math.floor((Date.now() - (state.desde || Date.now())) / 86400000);
+  const pontos = dias * 2 + (state.feitas || 0) * 10;
+  let n = 0;
+  NIVEIS_CASAL.forEach((v, i) => { if (pontos >= v[0]) n = i; });
+  const prox = NIVEIS_CASAL[n + 1];
+  return { nivel: n + 1, nome: NIVEIS_CASAL[n][1], pontos, dias, prox: prox ? prox[0] : null,
+    pct: prox ? (pontos - NIVEIS_CASAL[n][0]) / (prox[0] - NIVEIS_CASAL[n][0]) * 100 : 100 };
+}
+
+function blocoNivelCasal() {
+  const n = nivelCasal(), box = el('div', 'nivel-casal');
+  box.append(
+    el('strong', '', 'Nível ' + n.nivel + ': ' + n.nome),
+    el('small', '', n.dias + ' dias juntos | ' + (state.feitas || 0) + ' missões | ' + n.pontos + (n.prox ? ' de ' + n.prox : '') + ' pontos'),
+  );
+  const barra = el('div', 'xp'), fill = el('div', 'xp-fill');
+  fill.style.width = Math.min(100, n.pct) + '%';
+  barra.appendChild(fill); box.appendChild(barra);
+  return box;
+}
+
+/* ---------- Meu boneco (avatar) ---------- */
+
+let meuAvatar = Avatar.limpar(JSON.parse(localStorage.getItem('ms.avatar') || 'null'));
+let avatarPersonalizado = !!localStorage.getItem('ms.avatar'); // false = ainda o padrão
+
+// Troca meu avatar, grava no aparelho, avisa a nuvem e redesenha o boneco
+function salvarAvatar(av) {
+  meuAvatar = Avatar.limpar(av); avatarPersonalizado = true;
+  localStorage.setItem('ms.avatar', JSON.stringify(meuAvatar));
+  Nuvem.definirAvatar(meuAvatar);
+  desenharMeuBoneco();
+}
+
+// Quem personalizou manda: sem avatar na nuvem sobe o local; sem avatar local adota o da nuvem
+function sincronizarAvatar() {
+  const i = Nuvem.info();
+  if (!i.casalId) return;
+  if (i.avatar && !avatarPersonalizado) {
+    meuAvatar = Avatar.limpar(i.avatar); avatarPersonalizado = true;
+    localStorage.setItem('ms.avatar', JSON.stringify(meuAvatar)); desenharMeuBoneco();
+  } else if (!i.avatar && avatarPersonalizado) Nuvem.definirAvatar(meuAvatar);
+}
+
+// Tela de personalização: prévia grande + uma fileira de opções por parte
+function renderAvatar() {
+  const box = $('avatarBody'); box.replaceChildren();
+  const previa = el('div', 'avatar-previa');
+  const mostrar = () => { previa.innerHTML = Avatar.svg(meuAvatar, 'pe') + Avatar.svg(meuAvatar, 'carro'); }; // SVG gerado por Avatar (só índices validados)
+  mostrar(); box.appendChild(previa);
+  const partes = [['pele', 'Pele'], ['cabelo', 'Cabelo'], ['corCabelo', 'Cor do cabelo'], ['camisa', 'Camisa'], ['acessorio', 'Acessório']];
+  partes.forEach(([chave, rotulo]) => {
+    const linha = el('div', 'opcoes'); linha.appendChild(el('small', '', rotulo));
+    const fila = el('div', 'fila');
+    Avatar.OPCOES[chave].forEach((v, idx) => {
+      const b = el('button', 'opcao' + (meuAvatar[chave] === idx ? ' on' : ''));
+      b.type = 'button'; b.setAttribute('aria-label', rotulo + ' ' + (idx + 1));
+      if (v.startsWith('#')) b.style.background = v; else b.textContent = v;
+      b.onclick = () => {
+        meuAvatar = { ...meuAvatar, [chave]: idx }; mostrar();
+        fila.querySelectorAll('.opcao').forEach((x, j) => x.classList.toggle('on', j === idx));
+      };
+      fila.appendChild(b);
+    });
+    linha.appendChild(fila); box.appendChild(linha);
+  });
+  const ok = el('button', 'primary', 'Salvar boneco'); ok.type = 'button';
+  ok.onclick = () => { salvarAvatar(meuAvatar); closeSheet(); toast('Boneco salvo'); };
+  box.appendChild(ok);
+}
+
+/* ---------- Andar pelo mapa: a pé ou de carro ---------- */
+
+const LIM_CARRO = 3.5, LIM_PE = 2; // m/s (12,6 km/h e 7,2 km/h): histerese evita ficar trocando
+let modo = 'pe', votosCarro = 0, ultimaLeitura = null, ultimaAndada = 0;
+let compartilhar = localStorage.getItem('ms.compartilhar') === '1';
+const compartilhando = () => compartilhar;
+
+function alternarCompartilhar() {
+  compartilhar = !compartilhar;
+  localStorage.setItem('ms.compartilhar', compartilhar ? '1' : '0');
+  if (!compartilhar) Nuvem.pararPosicao();
+  else if (meMarker) { const p = meMarker.getLatLng(); Nuvem.enviarPosicao(p.lat, p.lng, modo); }
+  renderCloud();
+}
+
+// Cria (ou recria) meu boneco no mapa, na posição atual, com o modo certo
+function desenharMeuBoneco() {
+  if (!meMarker) return;
+  meMarker.setIcon(Avatar.icone(meuAvatar, modo, true, false));
+  Avatar.nomear(meMarker, Nuvem.info().nome || 'Você');
+}
+
+// Chamado a cada leitura do GPS: decide o modo, anda o boneco e (se ligado) avisa o parceiro
+function atualizarMinhaPosicao(c, velGps, quando) {
+  let v = typeof velGps === 'number' && velGps >= 0 ? velGps : null;
+  // Sem velocidade do aparelho: calcula pela distância entre as duas últimas leituras
+  if (v === null && ultimaLeitura) {
+    const dt = ((quando || Date.now()) - ultimaLeitura.t) / 1000;
+    if (dt > 0.5) v = metros(ultimaLeitura.c, c) / dt;
+  }
+  ultimaLeitura = { c, t: quando || Date.now() };
+  const antes = modo;
+  if (v !== null) {
+    votosCarro = v > LIM_CARRO ? votosCarro + 1 : 0;
+    if (modo === 'pe' && votosCarro >= 2) modo = 'carro';
+    else if (modo === 'carro' && v < LIM_PE) modo = 'pe';
+  }
+  if (!meMarker) {
+    meMarker = L.marker(c, { icon: Avatar.icone(meuAvatar, modo, true, false), zIndexOffset: 1000 }).addTo(map);
+    desenharMeuBoneco();
+  } else {
+    if (modo !== antes) desenharMeuBoneco();
+    Avatar.mover(meMarker, c, 900);
+  }
+  // Perna balançando só enquanto se mexe
+  const e = meMarker.getElement();
+  if (e) e.firstChild.classList.toggle('andando', v !== null && v > 0.4);
+  ultimaAndada = Date.now();
+  $('hudModo').textContent = modo === 'carro' ? 'De carro' : 'A pé';
+  if (compartilhar) Nuvem.enviarPosicao(c[0], c[1], modo);
+  renderParceiro();
+}
+
+/* ---------- Parceiro no mapa, distância e rota ---------- */
+
+let parceiroMarker = null, linhaParceiro = null, parceiroSim = null;
+const DISTANTE = 300; // metros: acima disso aparece o cartão com a rota
+
+// Quem é o parceiro agora: dado da nuvem, ou o falso do modo ?sim
+function parceiroAtual() {
+  if (parceiroSim) return parceiroSim;
+  const i = Nuvem.info();
+  return i.posParceiro ? { nome: i.parceiro, avatar: i.avatarParceiro, ...i.posParceiro } : null;
+}
+
+// Link do Google Maps com a rota (a pé ou de carro) até o parceiro: sem chave e sem custo
+function linkRota(de, para, modoRota) {
+  return 'https://www.google.com/maps/dir/?api=1&origin=' + de.join(',') + '&destination=' + para.join(',') +
+    '&travelmode=' + (modoRota === 'carro' ? 'driving' : 'walking');
+}
+
+function renderParceiro() {
+  const p = parceiroAtual(), card = $('partnerCard');
+  if (!p) {
+    if (parceiroMarker) { parceiroMarker.remove(); parceiroMarker = null; }
+    if (linhaParceiro) { linhaParceiro.remove(); linhaParceiro = null; }
+    card.hidden = true; return;
+  }
+  const pos = [p.lat, p.lng];
+  const icone = Avatar.icone(Avatar.limpar(p.avatar), p.modo, true, true);
+  if (!parceiroMarker) { parceiroMarker = L.marker(pos, { icon: icone, zIndexOffset: 900 }).addTo(map); }
+  else {
+    if (parceiroMarker._modo !== p.modo || parceiroMarker._av !== JSON.stringify(p.avatar)) parceiroMarker.setIcon(icone);
+    Avatar.mover(parceiroMarker, pos, 1500);
+  }
+  parceiroMarker._modo = p.modo; parceiroMarker._av = JSON.stringify(p.avatar);
+  Avatar.nomear(parceiroMarker, p.nome || 'Parceiro(a)');
+  const el2 = parceiroMarker.getElement();
+  if (el2) el2.firstChild.classList.toggle('andando', Date.now() - (p.t || 0) < 20000);
+
+  if (!meMarker) { card.hidden = true; return; }
+  const eu = meMarker.getLatLng(), d = metros([eu.lat, eu.lng], pos);
+  if (linhaParceiro) linhaParceiro.setLatLngs([[eu.lat, eu.lng], pos]);
+  else linhaParceiro = L.polyline([[eu.lat, eu.lng], pos], { color: '#ff3d9a', weight: 3, dashArray: '6 8', opacity: 0.8 }).addTo(map);
+  linhaParceiro.setStyle({ opacity: d > DISTANTE ? 0.8 : 0 });
+
+  const min = Math.round((Date.now() - (p.t || Date.now())) / 60000);
+  card.replaceChildren(
+    el('strong', '', (p.nome || 'Parceiro(a)') + ' está a ' + distTexto(d)),
+    el('small', '', (p.modo === 'carro' ? 'De carro' : 'A pé') + (min >= 2 ? ' | visto há ' + min + ' min' : ' | ao vivo')),
+  );
+  const acoes = el('div', 'active-actions');
+  const ver = el('button', '', 'Ver os dois'); ver.onclick = () => map.fitBounds([[eu.lat, eu.lng], pos], { padding: [60, 60] });
+  acoes.appendChild(ver);
+  if (d > DISTANTE) {
+    const rota = el('button', 'primary', 'Rota até ' + (p.nome || 'parceiro(a)'));
+    rota.onclick = () => window.open(linkRota([eu.lat, eu.lng], pos, modo), '_blank', 'noopener');
+    acoes.appendChild(rota);
+  }
+  card.appendChild(acoes); card.hidden = false;
+}
+
+// Atualiza o "visto há" e a distância mesmo sem novo sinal
+setInterval(renderParceiro, 15000);
+
+// Acompanha o GPS de verdade (a cada movimento); o locate() só centra o mapa uma vez
+let vigia = null;
+function vigiarGps() {
+  if (!navigator.geolocation || vigia !== null || SIM) return;
+  vigia = navigator.geolocation.watchPosition(
+    pos => atualizarMinhaPosicao([pos.coords.latitude, pos.coords.longitude], pos.coords.speed, pos.timestamp),
+    () => {}, { enableHighAccuracy: true, maximumAge: 2000, timeout: 15000 });
+}
+
+/* ---------- Modo de teste (?sim=1): sem GPS, o boneco anda sozinho ---------- */
+
+const SIM = new URLSearchParams(location.search).has('sim');
+function iniciarSim() {
+  const base = state && state.missions[0] ? [state.missions[0].lat, state.missions[0].lng] : CENTRO_PADRAO;
+  let i = 0, eu = [...base];
+  const parceiro = { nome: 'Giulia', avatar: { pele: 2, cabelo: 1, corCabelo: 1, camisa: 2, acessorio: 0 }, lat: base[0] + 0.006, lng: base[1] + 0.008, modo: 'pe', t: Date.now() };
+  parceiroSim = parceiro;
+  map.setView(base, 15);
+  setInterval(() => {
+    i++;
+    const carroAgora = Math.floor(i / 15) % 2 === 1;           // 15 s a pé, 15 s de carro
+    const passo = carroAgora ? 0.0001 : 0.00001;                // ~11 m e ~1 m por segundo
+    eu = [eu[0] + passo * 0.4, eu[1] + passo];
+    atualizarMinhaPosicao(eu, carroAgora ? 14 : 1.3, Date.now());
+    parceiro.lat -= 0.000008; parceiro.lng -= 0.000012; parceiro.t = Date.now();
+    renderParceiro();
+  }, 1000);
+}
+
 // Recebe da nuvem um estado mais novo: troca o local e redesenha tudo
 Nuvem.iniciar({
   pegar: () => state,
   aplicar: est => { state = est; saveRaw(); renderAll(); },
-  aoMudar: () => { if (!$('viewCloud').hidden) renderCloud(); },
+  aoMudar: () => { if (!$('viewCloud').hidden) renderCloud(); sincronizarAvatar(); renderParceiro(); },
 });
 
 /* ---------- Início ---------- */
 
 if (state) renderAll();
 locate(true);
+vigiarGps();
+if (SIM) setTimeout(iniciarSim, 500);
 
 // Service worker: guarda o app para abrir offline
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
