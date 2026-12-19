@@ -8,6 +8,10 @@ chave*.txt
 node_modules/
 __pycache__/
 dist/
+# Cópia do app para o Capacitor (inclui o config.js com a chave): gerada por npm run www
+www/
+# O assets do Android também recebe a cópia do app e do config.js
+android/app/src/main/assets/public/
 
 # Arquivos do Claude (nunca vão pro git)
 CLAUDE.md
