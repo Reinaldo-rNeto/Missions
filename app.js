@@ -67,18 +67,27 @@ L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
 
 let meMarker = null;     // meu boneco no mapa
 function locate(first) {
-  if (!navigator.geolocation) { if (first && !state) { state = seed(CENTRO_PADRAO); saveRaw(); renderAll(); } return; }
+  if (!navigator.geolocation) {
+    if (first && !state) { state = seed(CENTRO_PADRAO); saveRaw(); renderAll(); }
+    if (!first) toast('Sem GPS', 'Este aparelho não oferece localização');
+    return;
+  }
+  if (!first) toast('Minha posição', 'Procurando o sinal do GPS...');
   navigator.geolocation.getCurrentPosition(pos => {
     const c = [pos.coords.latitude, pos.coords.longitude];
     if (!state) { state = seed(c); saveRaw(); }
     map.setView(c, 16);
     atualizarMinhaPosicao(c, pos.coords.speed, pos.timestamp);
     renderAll();
-  }, () => {
+  }, err => {
     // Sem permissão de GPS: cria as missões de exemplo no centro padrão
     if (!state) { state = seed(CENTRO_PADRAO); saveRaw(); }
     renderAll();
-  }, { enableHighAccuracy: true, timeout: 8000 });
+    // Só avisa quando a pessoa tocou no botão (na abertura do app fica quieto)
+    if (!first) toast('Sem localização', err && err.code === 1
+      ? 'Permita a localização nas configurações do app'
+      : 'Não achei o sinal do GPS. Tente ao ar livre');
+  }, { enableHighAccuracy: true, timeout: 15000, maximumAge: 5000 });
 }
 
 /* ---------- Utilidades ---------- */
@@ -340,15 +349,33 @@ function nivelCasal() {
     pct: prox ? (pontos - NIVEIS_CASAL[n][0]) / (prox[0] - NIVEIS_CASAL[n][0]) * 100 : 100 };
 }
 
+// Cartão de estatísticas do casal: selo do nível, três números grandes e barra até o próximo nível
 function blocoNivelCasal() {
   const n = nivelCasal(), box = el('div', 'nivel-casal');
-  box.append(
-    el('strong', '', 'Nível ' + n.nivel + ': ' + n.nome),
-    el('small', '', n.dias + ' dias juntos | ' + (state.feitas || 0) + ' missões | ' + n.pontos + (n.prox ? ' de ' + n.prox : '') + ' pontos'),
-  );
+  const i = Nuvem.info();
+
+  // Topo: selo com o número do nível + nome do nível + os dois nomes
+  const topo = el('div', 'nc-topo');
+  const selo = el('div', 'nc-selo'); selo.append(el('small', '', 'NÍVEL'), el('b', '', String(n.nivel)));
+  const titulo = el('div', 'nc-titulo');
+  titulo.append(el('strong', '', n.nome), el('small', '', (i.nome || 'Você') + '  +  ' + (i.parceiro || 'aguardando')));
+  topo.append(selo, titulo);
+
+  // Três números: dias, missões e pontos
+  const stats = el('div', 'nc-stats');
+  [[n.dias, n.dias === 1 ? 'dia juntos' : 'dias juntos'], [state.feitas || 0, 'missões'], [n.pontos, 'pontos']].forEach(([v, r]) => {
+    const t = el('div', 'nc-stat'); t.append(el('b', '', String(v)), el('small', '', r)); stats.appendChild(t);
+  });
+
+  // Barra de progresso e quanto falta
   const barra = el('div', 'xp'), fill = el('div', 'xp-fill');
-  fill.style.width = Math.min(100, n.pct) + '%';
-  barra.appendChild(fill); box.appendChild(barra);
+  fill.style.width = Math.max(4, Math.min(100, n.pct)) + '%';
+  barra.appendChild(fill);
+  const falta = n.prox
+    ? 'Faltam ' + (n.prox - n.pontos) + ' pontos para ' + NIVEIS_CASAL[n.nivel][1]
+    : 'Nível máximo alcançado';
+  box.append(topo, stats, barra, el('small', 'nc-falta', falta),
+    el('small', 'nc-dica', 'Cada dia juntos vale 2 pontos e cada missão cumprida vale 10.'));
   return box;
 }
 
