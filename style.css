@@ -147,10 +147,24 @@ select option { color: #000; }
 /* Nível do casal no HUD e no painel */
 .hud-casal { margin-top: 2px; font-size: 11px; font-weight: 700; letter-spacing: 0.5px; white-space: nowrap; color: var(--muted); text-transform: uppercase; }
 .hud-modo { margin-top: 4px; font-size: 11px; letter-spacing: 2px; color: var(--muted); text-transform: uppercase; }
-.nivel-casal { display: grid; gap: 4px; padding: 10px; background: rgba(255,255,255,0.06); border-left: 4px solid var(--pink); border-radius: 6px; }
-.nivel-casal strong { text-transform: uppercase; letter-spacing: 1px; }
+.nivel-casal { display: grid; gap: 12px; padding: 14px; background: linear-gradient(160deg, rgba(255,61,154,0.16), rgba(255,255,255,0.04)); border: 1px solid rgba(255,61,154,0.35); border-radius: 12px; }
 .nivel-casal small { color: var(--muted); }
-.nivel-casal .xp { width: 100%; }
+.nivel-casal .xp { width: 100%; height: 10px; margin: 0; border-radius: 5px; }
+.nivel-casal .xp-fill { border-radius: 5px; box-shadow: 0 0 10px var(--pink); }
+/* Selo redondo com o número do nível + nome do nível e dos dois */
+.nc-topo { display: flex; align-items: center; gap: 12px; }
+.nc-selo { flex: none; width: 58px; height: 58px; display: grid; place-content: center; text-align: center; border-radius: 50%; background: var(--sunset); color: #14061f; box-shadow: 0 0 14px rgba(255,61,154,0.55); }
+.nc-selo small { color: #14061f; font-size: 9px; font-weight: 800; letter-spacing: 1.5px; line-height: 1; }
+.nc-selo b { font-size: 24px; line-height: 1; }
+.nc-titulo { display: grid; gap: 2px; min-width: 0; }
+.nc-titulo strong { font-size: 18px; text-transform: uppercase; letter-spacing: 1px; }
+/* Três números lado a lado */
+.nc-stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.nc-stat { display: grid; gap: 2px; padding: 10px 4px; text-align: center; background: rgba(0,0,0,0.25); border-radius: 8px; }
+.nc-stat b { font-size: 24px; color: var(--orange); }
+.nc-stat small { font-size: 11px; text-transform: uppercase; letter-spacing: 0.5px; }
+.nc-falta { text-align: center; font-weight: 700; color: var(--text); }
+.nc-dica { text-align: center; font-size: 11px; opacity: 0.8; }
 
 /* Cartão do parceiro (acima da barra inferior) */
 .partner-card {
