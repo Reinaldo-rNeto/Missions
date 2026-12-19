@@ -99,10 +99,11 @@ function ancora(osso) {
 function acessorios(modelo, cena, av, O) {
   cena.updateMatrixWorld(true);
   const osso = nome => { let r = null; modelo.traverse(o => { if (o.name === nome && !o.isMesh) r = o; }); return r; };
-  const cab = osso('Head'), fim = osso('Head_end'), peito = osso('Chest');
-  if (!cab || !fim || !peito) return;
+  const cab = osso('Head'), fim = osso('Head_end'), pesc = osso('Neck'), peito = osso('Chest');
+  if (!cab || !(fim || pesc) || !peito) return;
   const pos = o => o.getWorldPosition(new THREE.Vector3());
-  const H = pos(fim).y - pos(cab).y;            // altura da cabeça em unidades da cena
+  // O rig do pack Women não tem Head_end: a altura da cabeça vem da distância pescoço→cabeça (x3.4, ajustado no olho)
+  const H = fim ? pos(fim).y - pos(cab).y : (pos(cab).y - pos(pesc).y) * 3.4; // altura da cabeça em unidades da cena
   const R = H * 0.5;                            // raio aproximado do crânio
   const centro = H * 0.5;                       // centro da cabeça acima do osso Head
 
@@ -177,13 +178,19 @@ function acessorios(modelo, cena, av, O) {
 }
 
 // Cria o modelo 3D de um marcador (tipo 'pe' ou 'carro') com as cores do avatar
+// Arquivos dos personagens prontos, na ordem de Avatar.OPCOES.pronto (índice 0 = personalizado, sem arquivo próprio)
+const ARQUIVOS_PRONTO = [null, 'adventurer', 'formal', 'medieval', 'punk', 'scifi', 'soldier', 'suit', 'witch', 'worker'];
+const prontoAtivo = av => av.genero === 1 && av.pronto > 0;
+const arquivoPe = av => prontoAtivo(av) ? 'modelos/prontos/' + ARQUIVOS_PRONTO[av.pronto] + '.glb'
+  : av.genero === 1 ? 'modelos/casual-f.glb' : 'modelos/casual.glb'; // feminino: Quaternius Women (CC0)
+
 async function criar(tipo, av) {
   const O = cores();
   const cena = new THREE.Scene();
   cena.add(new THREE.HemisphereLight(0xffffff, 0x556070, 2.4));
   const sol = new THREE.DirectionalLight(0xffffff, 2); sol.position.set(3, 6, 4); cena.add(sol);
 
-  const gltf = await carregar(tipo === 'carro' ? 'modelos/carros/' + ARQUIVOS_CARRO[av.modeloCarro] + '.glb' : 'modelos/casual.glb');
+  const gltf = await carregar(tipo === 'carro' ? 'modelos/carros/' + ARQUIVOS_CARRO[av.modeloCarro] + '.glb' : arquivoPe(av)); // feminino: Quaternius Women (CC0)
   const modelo = clone(gltf.scene);
   const grupo = new THREE.Group(); // gira para o rumo; o modelo fica dentro, já centrado
   grupo.add(modelo); cena.add(grupo);
@@ -205,15 +212,18 @@ async function criar(tipo, av) {
     inst.camera = { y: 3.6, z: 8.2, alvoY: 0.7 };
   } else {
     // Materiais do casual.glb: LightBrown = roupa de cima, LightBlue = calça, Skin = pele, Hair = cabelo
-    pintar(modelo, {
-      Skin: O.pele[av.pele], Hair: O.corCabelo[av.corCabelo], Eyebrows: O.corCabelo[av.corCabelo],
-      LightBrown: av.roupa === 1 ? JAQUETA : O.camisa[av.camisa], LightBlue: O.corCalca[av.corCalca],
-    });
+    const roupaCima = av.roupa === 1 ? JAQUETA : O.camisa[av.camisa];
+    const pronto = prontoAtivo(av); // personagem pronto: mantém as cores do arquivo, sem cabelo/acessórios em código
+    pintar(modelo, pronto ? {} : av.genero === 1
+      // casual-f.glb (Women): White = roupa de cima, Orange = calça, Grey = sapatos, Hair_* = cabelo, Brown = sobrancelha
+      ? { Skin: O.pele[av.pele], Hair_Brown: O.corCabelo[av.corCabelo], Hair_Blond: O.corCabelo[av.corCabelo],
+          Brown: O.corCabelo[av.corCabelo], White: roupaCima, Orange: O.corCalca[av.corCalca] }
+      : { Skin: O.pele[av.pele], Hair: O.corCabelo[av.corCabelo], Eyebrows: O.corCabelo[av.corCabelo],
+          LightBrown: roupaCima, LightBlue: O.corCalca[av.corCalca] });
     normalizarOsso(modelo, ALTURA_PE * 0.9); // ossos vão do pé à cabeça: ~90% da altura visível
-    if (av.genero === 1) modelo.scale.x *= 0.92; // corpo feminino um pouco mais estreito
     // Só o estilo "Curto" usa o cabelo do modelo; os outros são montados em código
-    if (av.cabelo !== 0) modelo.traverse(o => { if (o.isMesh && o.material.name === 'Hair') o.visible = false; });
-    acessorios(modelo, cena, av, O);
+    if (!pronto && av.cabelo !== 0) modelo.traverse(o => { if (o.isMesh && /^Hair/.test(o.material.name)) o.visible = false; });
+    if (!pronto) acessorios(modelo, cena, av, O);
     inst.mixer = new THREE.AnimationMixer(modelo);
     for (const nome of ['Idle', 'Walk', 'Run']) {
       const clip = THREE.AnimationClip.findByName(gltf.animations, nome);
