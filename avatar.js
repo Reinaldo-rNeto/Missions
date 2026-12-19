@@ -1,0 +1,134 @@
+/*
+ * Missões Secundárias — bonequinho (avatar) personalizável.
+ *
+ * O que faz: desenha o boneco em SVG a partir de um objeto pequeno de índices
+ * ({ pele, cabelo, corCabelo, camisa, acessorio }), troca para um carrinho quando a
+ * pessoa está de carro, cria o ícone do mapa e move o marcador suavemente.
+ *
+ * Como usar: carregar antes do app.js (<script src="avatar.js">). Checar: node --check avatar.js
+ *
+ * Perguntas rápidas:
+ *  - Onde fica salvo?  localStorage "ms.avatar" e, no casal, em membros.avatar (nuvem.js).
+ *  - Dá para injetar HTML pelo avatar?  Não: só índices numéricos entram, validados em limpar().
+ *  - Usa imagem externa?  Não, tudo é SVG desenhado aqui.
+ *
+ * Interface pública (window.Avatar): OPCOES, padrao, limpar, svg, icone, mover.
+ */
+'use strict';
+
+(function () {
+  // Opções de cada parte: rótulo para a tela e valores. O índice salvo aponta para estas listas.
+  const PELE = ['#ffdbb4', '#f1c27d', '#c68642', '#8d5524', '#5c3a1e'];
+  const COR_CABELO = ['#2b1b12', '#6b3f1d', '#d9a441', '#c8442e', '#8a8a8a', '#3d7bff'];
+  const CAMISA = ['#ff3d9a', '#ff9a3d', '#8a3dff', '#3dd5ff', '#46d37c', '#f2f2f2'];
+  const ESTILOS = ['Curto', 'Longo', 'Coque', 'Careca', 'Moicano'];
+  const ACESSORIOS = ['Nenhum', 'Óculos', 'Boné', 'Óculos escuros'];
+
+  const OPCOES = {
+    pele: PELE, corCabelo: COR_CABELO, camisa: CAMISA,
+    cabelo: ESTILOS, acessorio: ACESSORIOS,
+  };
+
+  const padrao = () => ({ pele: 1, cabelo: 0, corCabelo: 0, camisa: 0, acessorio: 0 });
+
+  // Garante índices inteiros dentro da faixa: qualquer lixo vira o valor padrão
+  function limpar(av) {
+    const p = padrao(), o = {};
+    for (const k of Object.keys(p)) {
+      const n = av && Number.isInteger(av[k]) ? av[k] : p[k];
+      o[k] = Math.max(0, Math.min(OPCOES[k].length - 1, n));
+    }
+    return o;
+  }
+
+  // Cabelo atrás da cabeça e franja na frente, conforme o estilo (cabeça: círculo em 20,14 raio 9)
+  function cabelo(a, cor) {
+    switch (a.cabelo) {
+      case 1: return '<path d="M10 14a10 10 0 0 1 20 0v14h-4V14h-12v14h-4z" fill="' + cor + '"/>';           // longo
+      case 2: return '<circle cx="20" cy="3.5" r="4.5" fill="' + cor + '"/><path d="M11 14a9 9 0 0 1 18 0z" fill="' + cor + '"/>'; // coque
+      case 3: return '';                                                                                      // careca
+      case 4: return '<path d="M17 2h6l1 11h-8z" fill="' + cor + '"/>';                                       // moicano
+      default: return '<path d="M10.5 14a9.5 9.5 0 0 1 19 0c-4-3-9-3-12-5-2 2-4 4-7 5z" fill="' + cor + '"/>'; // curto
+    }
+  }
+
+  // Acessório por cima da cabeça
+  function acessorio(a) {
+    if (a.acessorio === 1) return '<g fill="none" stroke="#222" stroke-width="1.2"><circle cx="16" cy="14" r="3"/><circle cx="24" cy="14" r="3"/><path d="M19 14h2"/></g>';
+    if (a.acessorio === 3) return '<path d="M12.5 12h15v4h-5l-1-1.5h-3L17.5 16h-5z" fill="#111"/>';
+    if (a.acessorio === 2) return '<path d="M10 11a10 10 0 0 1 20 0z" fill="#e63946"/><path d="M26 10h8v2h-8z" fill="#b82b36"/>';
+    return '';
+  }
+
+  // Boneco inteiro a pé. Pernas e braços têm classes para o CSS balançar enquanto anda.
+  function bonecoPe(a) {
+    const pele = PELE[a.pele], cor = COR_CABELO[a.corCabelo], cam = CAMISA[a.camisa];
+    return '<svg viewBox="0 0 40 62" width="34" height="52" aria-hidden="true">' +
+      (a.cabelo === 1 ? cabelo(a, cor) : '') +
+      '<rect class="perna e" x="14" y="40" width="5" height="18" rx="2.5" fill="#2a2350"/>' +
+      '<rect class="perna d" x="21" y="40" width="5" height="18" rx="2.5" fill="#2a2350"/>' +
+      '<rect class="braco e" x="7" y="26" width="5" height="15" rx="2.5" fill="' + pele + '"/>' +
+      '<rect class="braco d" x="28" y="26" width="5" height="15" rx="2.5" fill="' + pele + '"/>' +
+      '<rect x="11" y="24" width="18" height="19" rx="5" fill="' + cam + '"/>' +
+      '<circle cx="20" cy="14" r="9" fill="' + pele + '"/>' +
+      (a.cabelo === 1 ? '' : cabelo(a, cor)) +
+      '<circle cx="17" cy="14.5" r="1" fill="#222"/><circle cx="23" cy="14.5" r="1" fill="#222"/>' +
+      acessorio(a) + '</svg>';
+  }
+
+  // Carrinho com a cabeça do boneco na janela
+  function carro(a) {
+    const pele = PELE[a.pele], cor = COR_CABELO[a.corCabelo], cam = CAMISA[a.camisa];
+    return '<svg viewBox="0 0 72 44" width="68" height="42" aria-hidden="true">' +
+      '<path d="M6 30c0-5 2-8 6-9l8-9c1-1 3-2 5-2h20c2 0 4 1 5 2l8 9c4 1 6 4 6 9v3H6z" fill="' + cam + '" stroke="#1a0626" stroke-width="1.5"/>' +
+      '<path d="M22 14h12v8H17zM38 14h8l7 8H38z" fill="#bfe9ff" stroke="#1a0626" stroke-width="1"/>' +
+      '<g transform="translate(23 9) scale(.5)"><circle cx="20" cy="14" r="9" fill="' + pele + '"/>' + cabelo(a, cor) + acessorio(a) + '</g>' +
+      '<g class="roda"><circle cx="20" cy="34" r="6.5" fill="#222"/><circle cx="20" cy="34" r="2.5" fill="#999"/></g>' +
+      '<g class="roda"><circle cx="52" cy="34" r="6.5" fill="#222"/><circle cx="52" cy="34" r="2.5" fill="#999"/></g>' +
+      '<rect x="64" y="26" width="4" height="4" rx="1" fill="#ffe27a"/></svg>';
+  }
+
+  const svg = (av, modo) => (modo === 'carro' ? carro : bonecoPe)(limpar(av));
+
+  // Ícone do Leaflet: boneco ou carro, com etiqueta de nome e classe do modo (anima andando)
+  function icone(av, modo, nome, parceiro) {
+    const html = '<div class="boneco ' + (modo === 'carro' ? 'carro' : 'pe') + (parceiro ? ' parceiro' : '') + '">' +
+      '<div class="corpo">' + svg(av, modo) + '</div>' +
+      (nome ? '<span class="rotulo"></span>' : '') + '</div>';
+    return L.divIcon({ className: '', html, iconSize: [68, 64], iconAnchor: [34, 58] });
+  }
+
+  // Coloca o nome na etiqueta sem interpretar HTML
+  function nomear(marker, nome) {
+    const r = marker.getElement() && marker.getElement().querySelector('.rotulo');
+    if (r) r.textContent = nome || '';
+  }
+
+  // Vira o boneco para o lado em que ele anda (esquerda/direita)
+  function virar(marker, dLng) {
+    const c = marker.getElement() && marker.getElement().querySelector('.corpo');
+    if (c && Math.abs(dLng) > 1e-7) c.style.transform = dLng < 0 ? 'scaleX(-1)' : 'scaleX(1)';
+  }
+
+  // Move o marcador até o destino em "ms" milissegundos (o boneco desliza, não teleporta)
+  const animacoes = new WeakMap();
+  function mover(marker, destino, ms) {
+    const de = marker.getLatLng(), fim = { lat: destino[0], lng: destino[1] };
+    const antiga = animacoes.get(marker);
+    if (antiga) cancelAnimationFrame(antiga);
+    // Salto grande (primeira posição ou voo longo): sem animação
+    if (Math.abs(de.lat - fim.lat) + Math.abs(de.lng - fim.lng) > 0.01 || matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      marker.setLatLng(destino); return;
+    }
+    virar(marker, fim.lng - de.lng);
+    const t0 = performance.now();
+    const passo = agora => {
+      const k = Math.min(1, (agora - t0) / ms);
+      marker.setLatLng([de.lat + (fim.lat - de.lat) * k, de.lng + (fim.lng - de.lng) * k]);
+      if (k < 1) animacoes.set(marker, requestAnimationFrame(passo));
+    };
+    animacoes.set(marker, requestAnimationFrame(passo));
+  }
+
+  window.Avatar = { OPCOES, padrao, limpar, svg, icone, nomear, mover };
+})();

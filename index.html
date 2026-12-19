@@ -17,15 +17,22 @@
 
   <!-- HUD no topo: dinheiro, nível e barra de XP -->
   <header class="hud">
-    <div class="hud-money" id="hudMoney">R$ 0</div>
+    <div>
+      <div class="hud-money" id="hudMoney">R$ 0</div>
+      <div class="hud-casal" id="hudCasal">Casal</div>
+    </div>
     <div class="hud-level">
       <span id="hudLevel">NÍVEL 1</span>
+      <div class="hud-modo" id="hudModo">A pé</div>
       <div class="xp"><div class="xp-fill" id="xpFill"></div></div>
     </div>
   </header>
 
   <!-- Missão ativa: cartão fixo logo abaixo do HUD -->
   <section class="active-card" id="activeCard" hidden></section>
+
+  <!-- Cartão do parceiro: distância, a pé/de carro, ver os dois e rota -->
+  <section class="partner-card" id="partnerCard" hidden></section>
 
   <!-- Dica mostrada enquanto escolhe o local no mapa -->
   <div class="pick-hint" id="pickHint" hidden>
@@ -38,6 +45,7 @@
     <button type="button" id="btnList">Missões</button>
     <button type="button" id="btnNew" class="primary">Nova missão</button>
     <button type="button" id="btnLocate">Minha posição</button>
+    <button type="button" id="btnAvatar">Boneco</button>
     <button type="button" id="btnCloud">Casal</button>
   </nav>
 
@@ -53,6 +61,9 @@
     </div>
 
     <!-- Painel da nuvem: login, código do casal (montado por renderCloud) -->
+    <!-- Personalizar o boneco (montado por renderAvatar) -->
+    <div id="viewAvatar" hidden><div id="avatarBody"></div></div>
+
     <div id="viewCloud" hidden><div id="cloudBody"></div></div>
 
     <form id="viewForm" hidden autocomplete="off">
@@ -86,6 +97,7 @@
   <script src="config.js"></script>
   <script src="vendor/supabase.js"></script>
   <script src="nuvem.js"></script>
+  <script src="avatar.js"></script>
   <script src="app.js"></script>
 </body>
 </html>

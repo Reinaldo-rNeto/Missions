@@ -143,3 +143,49 @@ select option { color: #000; }
 #cloudBody .place-info { margin: 0; }
 #cloudBody button:disabled { opacity: 0.5; }
 .bar button { padding-left: 6px; padding-right: 6px; font-size: 12px; }
+
+/* Nível do casal no HUD e no painel */
+.hud-casal { margin-top: 2px; font-size: 11px; font-weight: 700; letter-spacing: 0.5px; white-space: nowrap; color: var(--muted); text-transform: uppercase; }
+.hud-modo { margin-top: 4px; font-size: 11px; letter-spacing: 2px; color: var(--muted); text-transform: uppercase; }
+.nivel-casal { display: grid; gap: 4px; padding: 10px; background: rgba(255,255,255,0.06); border-left: 4px solid var(--pink); border-radius: 6px; }
+.nivel-casal strong { text-transform: uppercase; letter-spacing: 1px; }
+.nivel-casal small { color: var(--muted); }
+.nivel-casal .xp { width: 100%; }
+
+/* Cartão do parceiro (acima da barra inferior) */
+.partner-card {
+  position: fixed; z-index: 10; left: 14px; right: 14px; bottom: calc(env(safe-area-inset-bottom) + 70px);
+  display: grid; gap: 6px; padding: 10px 14px; background: var(--panel); border-left: 4px solid var(--purple); border-radius: 6px;
+  box-shadow: 0 6px 24px rgba(0,0,0,0.5);
+}
+.partner-card strong { text-transform: uppercase; letter-spacing: 1px; }
+.partner-card small { color: var(--muted); }
+
+/* Tela do boneco */
+#avatarBody { display: grid; gap: 12px; }
+.avatar-previa { display: flex; justify-content: center; align-items: flex-end; gap: 24px; padding: 12px; background: rgba(255,255,255,0.06); border-radius: 8px; }
+.avatar-previa svg { height: 96px; width: auto; }
+.opcoes { display: grid; gap: 6px; }
+.opcoes small { color: var(--muted); text-transform: uppercase; letter-spacing: 1px; font-size: 11px; }
+.fila { display: flex; flex-wrap: wrap; gap: 8px; }
+.opcao { min-width: 40px; height: 40px; padding: 0 10px; border-radius: 50%; border: 2px solid rgba(255,255,255,0.3); font-size: 11px; }
+.opcao:not([style]) { border-radius: 20px; }
+.opcao.on { border-color: var(--orange); box-shadow: 0 0 0 2px var(--orange); }
+
+/* Boneco e carrinho no mapa */
+.boneco { position: relative; width: 68px; height: 64px; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; pointer-events: none; }
+.boneco .corpo { transition: transform 0.2s; filter: drop-shadow(0 3px 3px rgba(0,0,0,0.6)); }
+.boneco .rotulo { position: absolute; top: -14px; left: 50%; transform: translateX(-50%); padding: 1px 6px; font-size: 10px; font-weight: 800; letter-spacing: 1px; text-transform: uppercase; white-space: nowrap; background: var(--panel); border-radius: 8px; border: 1px solid var(--cor, var(--orange)); }
+.boneco.parceiro { --cor: var(--purple); }
+.boneco .perna, .boneco .braco { transform-box: fill-box; transform-origin: 50% 0; }
+.boneco.andando.pe .perna.e, .boneco.andando.pe .braco.d { animation: passo 0.5s infinite alternate ease-in-out; }
+.boneco.andando.pe .perna.d, .boneco.andando.pe .braco.e { animation: passo 0.5s infinite alternate-reverse ease-in-out; }
+.boneco.andando.pe .corpo { animation: quica 0.25s infinite alternate ease-in-out; }
+.boneco.andando.carro .corpo { animation: vibra 0.18s infinite alternate linear; }
+.boneco .roda { transform-box: fill-box; transform-origin: 50% 50%; }
+.boneco.andando.carro .roda { animation: gira 0.4s infinite linear; }
+@keyframes passo { from { transform: rotate(-28deg); } to { transform: rotate(28deg); } }
+@keyframes quica { from { translate: 0 0; } to { translate: 0 -2px; } }
+@keyframes vibra { from { translate: 0 0; } to { translate: 0 -1px; } }
+@keyframes gira { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .boneco * { animation: none !important; } }
