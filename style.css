@@ -177,19 +177,28 @@ select option { color: #000; }
 
 /* Tela do boneco */
 #avatarBody { display: grid; gap: 12px; }
-.avatar-previa { display: flex; justify-content: center; align-items: flex-end; gap: 24px; padding: 12px; background: rgba(255,255,255,0.06); border-radius: 8px; }
-.avatar-previa svg { height: 96px; width: auto; }
+.avatar-previa { display: grid; gap: 8px; padding: 8px; background: rgba(255,255,255,0.06); border-radius: 12px; }
+/* Palco da prévia 3D: arrastar gira o modelo */
+.avatar-palco { position: relative; height: 270px; border-radius: 10px; overflow: hidden; touch-action: pan-y; cursor: grab;
+  background: radial-gradient(ellipse at 50% 85%, rgba(255,255,255,0.22), rgba(255,255,255,0) 60%), linear-gradient(#2a1a4a, #140a26); }
+.avatar-palco canvas { display: block; width: 100%; height: 100%; }
+.avatar-palco.so-svg { display: flex; justify-content: center; align-items: flex-end; padding: 12px; cursor: default; }
+.avatar-palco.so-svg svg { height: 200px; width: auto; }
+.avatar-abas { display: flex; gap: 8px; justify-content: center; }
+.aba { padding: 6px 16px; border-radius: 20px; border: 1px solid rgba(255,255,255,0.3); font-size: 12px; font-weight: 700; }
+.aba.on { background: var(--orange); color: #1a0626; border-color: var(--orange); }
 .opcoes { display: grid; gap: 6px; }
 .opcoes small { color: var(--muted); text-transform: uppercase; letter-spacing: 1px; font-size: 11px; }
 .fila { display: flex; flex-wrap: wrap; gap: 8px; }
-.opcao { min-width: 40px; height: 40px; padding: 0 10px; border-radius: 50%; border: 2px solid rgba(255,255,255,0.3); font-size: 11px; }
-.opcao:not([style]) { border-radius: 20px; }
+.opcao { width: 62px; min-height: 62px; padding: 4px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; border-radius: 12px; border: 2px solid rgba(255,255,255,0.18); background: rgba(255,255,255,0.07); }
+.opcao svg { display: block; max-width: 44px; max-height: 46px; width: auto; height: auto; }
+.opcao-nome { font-size: 9px; line-height: 1; color: var(--muted); }
 .opcao.on { border-color: var(--orange); box-shadow: 0 0 0 2px var(--orange); }
 
 /* Boneco e carrinho no mapa */
 .boneco { position: relative; width: 68px; height: 64px; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; pointer-events: none; }
 .boneco .corpo { transition: transform 0.2s; filter: drop-shadow(0 3px 3px rgba(0,0,0,0.6)); }
-.boneco .rotulo { position: absolute; top: -14px; left: 50%; transform: translateX(-50%); padding: 1px 6px; font-size: 10px; font-weight: 800; letter-spacing: 1px; text-transform: uppercase; white-space: nowrap; background: var(--panel); border-radius: 8px; border: 1px solid var(--cor, var(--orange)); }
+.boneco .rotulo { position: absolute; bottom: -15px; left: 50%; transform: translateX(-50%); padding: 1px 6px; font-size: 10px; font-weight: 800; letter-spacing: 1px; text-transform: uppercase; white-space: nowrap; background: var(--panel); border-radius: 8px; border: 1px solid var(--cor, var(--orange)); }
 .boneco.parceiro { --cor: var(--purple); }
 .boneco .perna, .boneco .braco { transform-box: fill-box; transform-origin: 50% 0; }
 .boneco.andando.pe .perna.e, .boneco.andando.pe .braco.d { animation: passo 0.5s infinite alternate ease-in-out; }
