@@ -1,0 +1,18 @@
+# Segredos
+.env
+.env.*
+chave*.txt
+*.key
+
+# Dependências e build
+node_modules/
+__pycache__/
+dist/
+
+# Arquivos do Claude (nunca vão pro git)
+CLAUDE.md
+CLAUDE.local.md
+.claude/
+
+# Índice do CodeGraph
+.codegraph/
