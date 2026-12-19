@@ -163,7 +163,11 @@ function renderMarkers() {
   marcadores.forEach(mk => mk.remove());
   marcadores.clear();
   state.missions.forEach(m => {
-    const html = '<div class="pin ' + m.status + ' ' + m.kind + '">' + (m.kind === 'principal' ? 'P' : 'S') + '</div>';
+    // O estado pode vir do parceiro pela nuvem: só valores conhecidos entram no HTML (evita XSS)
+    const status = ['livre', 'ativa', 'concluida'].includes(m.status) ? m.status : 'livre';
+    const kind = m.kind === 'principal' ? 'principal' : 'secundaria';
+    if (!Number.isFinite(m.lat) || !Number.isFinite(m.lng)) return; // coordenada inválida: ignora o pino
+    const html = '<div class="pin ' + status + ' ' + kind + '">' + (kind === 'principal' ? 'P' : 'S') + '</div>';
     const mk = L.marker([m.lat, m.lng], { icon: L.divIcon({ className: '', html, iconSize: [34, 34] }) }).addTo(map);
     mk.on('click', () => openSheet('list'));
     marcadores.set(m.id, mk);
