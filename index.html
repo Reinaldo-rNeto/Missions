@@ -38,6 +38,7 @@
     <button type="button" id="btnList">Missões</button>
     <button type="button" id="btnNew" class="primary">Nova missão</button>
     <button type="button" id="btnLocate">Minha posição</button>
+    <button type="button" id="btnCloud">Casal</button>
   </nav>
 
   <!-- Painel inferior: lista de missões ou formulário -->
@@ -50,6 +51,9 @@
     <div id="viewList">
       <ul class="missions" id="missionList"></ul>
     </div>
+
+    <!-- Painel da nuvem: login, código do casal (montado por renderCloud) -->
+    <div id="viewCloud" hidden><div id="cloudBody"></div></div>
 
     <form id="viewForm" hidden autocomplete="off">
       <label>Título
@@ -79,6 +83,9 @@
   <div class="toast" id="toast" hidden></div>
 
   <script src="vendor/leaflet.js"></script>
+  <script src="config.js"></script>
+  <script src="vendor/supabase.js"></script>
+  <script src="nuvem.js"></script>
   <script src="app.js"></script>
 </body>
 </html>

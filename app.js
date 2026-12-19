@@ -12,7 +12,7 @@
  *  - Onde ficam os dados?  No localStorage do aparelho (offline-first), chave "ms.v1".
  *  - Precisa de internet?  O app abre offline (service worker); só as tiles do mapa precisam.
  *  - Precisa de chave de API?  Não. Leaflet + OpenStreetMap são gratuitos.
- *  - Tem sincronização?  Ainda não. Vem depois, com o localStorage como base.
+ *  - Tem sincronização?  Sim, opcional (nuvem.js + Supabase). Sem login, tudo segue local.
  */
 'use strict';
 
@@ -25,7 +25,7 @@ const CENTRO_PADRAO = [-8.0476, -34.877]; // Recife, usado se não houver GPS
 function seed(centro) {
   const [lat, lng] = centro;
   return {
-    money: 0, xp: 0, level: 1, activeId: null,
+    t: 0, money: 0, xp: 0, level: 1, activeId: null,
     missions: [
       { id: 1, title: 'Traga um café para ela', desc: 'Um café gelado, por favor. Estou com muito sono.',
         kind: 'secundaria', reward: 30, lat: lat + 0.004, lng: lng + 0.003, status: 'livre' },
@@ -40,7 +40,14 @@ function seed(centro) {
 function load() {
   try { return JSON.parse(localStorage.getItem(KEY)); } catch { return null; }
 }
-function save() { localStorage.setItem(KEY, JSON.stringify(state)); }
+// Grava sem carimbo nem envio: usado no estado inicial (t = 0 perde para qualquer dado da nuvem)
+function saveRaw() { localStorage.setItem(KEY, JSON.stringify(state)); }
+// Grava no aparelho, carimba o horário (t) e avisa a nuvem para enviar
+function save() {
+  state.t = Date.now();
+  saveRaw();
+  if (window.Nuvem) Nuvem.empurrar();
+}
 
 let state = load();
 
@@ -54,17 +61,17 @@ L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
 
 let meMarker = null;
 function locate(first) {
-  if (!navigator.geolocation) { if (first && !state) { state = seed(CENTRO_PADRAO); save(); renderAll(); } return; }
+  if (!navigator.geolocation) { if (first && !state) { state = seed(CENTRO_PADRAO); saveRaw(); renderAll(); } return; }
   navigator.geolocation.getCurrentPosition(pos => {
     const c = [pos.coords.latitude, pos.coords.longitude];
-    if (!state) { state = seed(c); save(); }
+    if (!state) { state = seed(c); saveRaw(); }
     map.setView(c, 16);
     if (meMarker) meMarker.setLatLng(c);
     else meMarker = L.marker(c, { icon: L.divIcon({ className: '', html: '<div class="me"></div>', iconSize: [14, 14] }) }).addTo(map);
     renderAll();
   }, () => {
     // Sem permissão de GPS: cria as missões de exemplo no centro padrão
-    if (!state) { state = seed(CENTRO_PADRAO); save(); }
+    if (!state) { state = seed(CENTRO_PADRAO); saveRaw(); }
     renderAll();
   }, { enableHighAccuracy: true, timeout: 8000 });
 }
@@ -207,8 +214,10 @@ function openSheet(view) {
   $('sheet').hidden = false;
   $('viewList').hidden = view !== 'list';
   $('viewForm').hidden = view !== 'form';
-  $('sheetTitle').textContent = view === 'list' ? 'Missões' : 'Nova missão';
+  $('viewCloud').hidden = view !== 'cloud';
+  $('sheetTitle').textContent = { list: 'Missões', form: 'Nova missão', cloud: 'Casal' }[view];
   if (view === 'list') renderList();
+  if (view === 'cloud') renderCloud();
 }
 function closeSheet() { $('sheet').hidden = true; }
 
@@ -231,6 +240,7 @@ function escolherLocal() {
 $('btnList').onclick = () => openSheet('list');
 $('btnNew').onclick = () => { localEscolhido = null; mostrarLocal(); $('viewForm').reset(); openSheet('form'); };
 $('btnLocate').onclick = () => locate(false);
+$('btnCloud').onclick = () => openSheet('cloud');
 $('sheetClose').onclick = closeSheet;
 $('fPlace').onclick = escolherLocal;
 
@@ -245,6 +255,62 @@ $('viewForm').addEventListener('submit', e => {
   });
   save(); renderAll(); closeSheet();
   toast('Nova missão', 'Marcador adicionado ao mapa');
+});
+
+/* ---------- Casal (nuvem) ---------- */
+
+// Desenha o painel conforme a situação: sem nuvem, deslogado, sem casal ou com casal
+function renderCloud() {
+  const i = Nuvem.info(), box = $('cloudBody');
+  box.replaceChildren();
+  const msg = el('p', 'place-info', i.msg);
+  const campo = (id, rotulo, extra) => {
+    const l = el('label', '', rotulo), inp = el('input'); inp.id = id; Object.assign(inp, extra || {});
+    l.appendChild(inp); return l;
+  };
+  const botao = (txt, fn, primario) => {
+    const b = el('button', primario ? 'primary' : '', txt); b.type = 'button'; b.disabled = i.ocupado; b.onclick = fn; return b;
+  };
+
+  if (!i.ligada) {
+    box.append(el('p', 'place-info', 'Sincronização desligada: falta o arquivo config.js. O app segue só neste aparelho.'));
+  } else if (!i.logado) {
+    box.append(
+      el('p', 'place-info', 'Entre com seu e-mail para sincronizar com o outro celular.'),
+      campo('cEmail', 'E-mail', { type: 'email', autocomplete: 'email', placeholder: 'voce@email.com' }),
+      botao('Enviar link', () => Nuvem.enviarLink($('cEmail').value), true),
+      campo('cToken', 'Código do e-mail (opcional)', { inputMode: 'numeric', maxLength: 8, placeholder: '123456' }),
+      botao('Confirmar código', () => Nuvem.confirmarCodigo($('cEmail').value, $('cToken').value)),
+    );
+  } else if (!i.codigo) {
+    // Nome fica salvo no aparelho para não digitar de novo
+    const guardado = localStorage.getItem('ms.nome') || '';
+    const nomeAtual = () => { const n = $('cNome').value.trim(); localStorage.setItem('ms.nome', n); return n; };
+    box.append(
+      el('p', 'place-info', 'Logado como ' + i.email + '. Diga seu nome e crie um casal ou entre com o código da outra pessoa.'),
+      campo('cNome', 'Seu nome', { maxLength: 30, value: guardado, placeholder: 'Como você quer aparecer' }),
+      botao('Criar casal', () => Nuvem.criarCasal(nomeAtual()), true),
+      campo('cCodigo', 'Código do casal', { maxLength: 8, placeholder: 'ABCD2345', autocapitalize: 'characters' }),
+      botao('Entrar com código', () => Nuvem.entrarCasal($('cCodigo').value, nomeAtual())),
+      botao('Sair', () => Nuvem.sair()),
+    );
+  } else {
+    box.append(
+      el('p', 'place-info', 'Você: ' + (i.nome || i.email) + '  |  Parceiro(a): ' + (i.parceiro || 'aguardando entrar')),
+      el('p', 'place-info', 'Código do casal: ' + i.codigo),
+      campo('cNome', 'Seu nome', { maxLength: 30, value: i.nome }),
+      botao('Salvar nome', () => Nuvem.definirNome($('cNome').value.trim())),
+      botao('Sair', () => Nuvem.sair()),
+    );
+  }
+  box.appendChild(msg);
+}
+
+// Recebe da nuvem um estado mais novo: troca o local e redesenha tudo
+Nuvem.iniciar({
+  pegar: () => state,
+  aplicar: est => { state = est; saveRaw(); renderAll(); },
+  aoMudar: () => { if (!$('viewCloud').hidden) renderCloud(); },
 });
 
 /* ---------- Início ---------- */

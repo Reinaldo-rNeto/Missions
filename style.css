@@ -137,3 +137,9 @@ select option { color: #000; }
   .pin.ativa, .toast { animation: none; }
   .toast { opacity: 1; }
 }
+
+/* Painel Casal (nuvem): campos e botões empilhados */
+#cloudBody { display: grid; gap: 10px; }
+#cloudBody .place-info { margin: 0; }
+#cloudBody button:disabled { opacity: 0.5; }
+.bar button { padding-left: 6px; padding-right: 6px; font-size: 12px; }

@@ -16,3 +16,6 @@ CLAUDE.local.md
 
 # Índice do CodeGraph
 .codegraph/
+
+# Config do Supabase (URL e chave)
+config.js
