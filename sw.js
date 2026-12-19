@@ -4,8 +4,8 @@
  * As tiles do mapa vão direto para a rede (precisam de internet).
  * Ao mudar qualquer arquivo do app, aumente a versão em CACHE para renovar o cache.
  */
-const CACHE = 'ms-v17';
-const CASCA = ['./', 'index.html', 'style.css', 'app.js', 'nuvem.js', 'avatar.js', 'avatar3d.js', 'rota.js', 'vendor/three/three.module.min.js', 'vendor/three/GLTFLoader.js', 'vendor/utils/BufferGeometryUtils.js', 'vendor/utils/SkeletonUtils.js', 'modelos/casual.glb', 'modelos/carros/sedan.glb', 'modelos/carros/hatchback-sports.glb', 'modelos/carros/suv.glb', 'modelos/carros/taxi.glb', 'modelos/carros/police.glb', 'modelos/carros/van.glb', 'modelos/carros/Textures/colormap.png', 'vendor/supabase.js', 'manifest.webmanifest', 'icon.svg', 'icon-192.png', 'icon-512.png', 'vendor/leaflet.js', 'vendor/leaflet.css'];
+const CACHE = 'ms-v19';
+const CASCA = ['./', 'index.html', 'style.css', 'app.js', 'nuvem.js', 'avatar.js', 'avatar3d.js', 'rota.js', 'vendor/three/three.module.min.js', 'vendor/three/GLTFLoader.js', 'vendor/utils/BufferGeometryUtils.js', 'vendor/utils/SkeletonUtils.js', 'modelos/casual.glb', 'modelos/casual-f.glb', 'modelos/carros/sedan.glb', 'modelos/carros/hatchback-sports.glb', 'modelos/carros/suv.glb', 'modelos/carros/taxi.glb', 'modelos/carros/police.glb', 'modelos/carros/van.glb', 'modelos/carros/Textures/colormap.png', 'vendor/supabase.js', 'manifest.webmanifest', 'icon.svg', 'icon-192.png', 'icon-512.png', 'vendor/leaflet.js', 'vendor/leaflet.css'];
 
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(CASCA).then(() => c.add('config.js').catch(() => {}))));

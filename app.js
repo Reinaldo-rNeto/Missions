@@ -428,7 +428,7 @@ function renderAvatar() {
   abaPe.onclick = () => { tipo = 'pe'; abaPe.classList.add('on'); abaCarro.classList.remove('on'); mostrar(); };
   abaCarro.onclick = () => { tipo = 'carro'; abaCarro.classList.add('on'); abaPe.classList.remove('on'); mostrar(); };
   mostrar();
-  const partes = [['genero', 'Gênero'], ['pele', 'Pele'], ['cabelo', 'Cabelo'], ['corCabelo', 'Cor do cabelo'], ['camisa', 'Camisa'], ['roupa', 'Roupa'], ['corCalca', 'Calça'], ['acessorio', 'Acessório'], ['corrente', 'Corrente'], ['modeloCarro', 'Modelo do carro'], ['corCarro', 'Cor do carro']];
+  const partes = [['genero', 'Gênero'], ['pronto', 'Personagem pronto'], ['pele', 'Pele'], ['cabelo', 'Cabelo'], ['corCabelo', 'Cor do cabelo'], ['camisa', 'Camisa'], ['roupa', 'Roupa'], ['corCalca', 'Calça'], ['acessorio', 'Acessório'], ['corrente', 'Corrente'], ['modeloCarro', 'Modelo do carro'], ['corCarro', 'Cor do carro']];
   partes.forEach(([chave, rotulo]) => {
     const linha = el('div', 'opcoes'); linha.appendChild(el('small', '', rotulo));
     const fila = el('div', 'fila');
@@ -443,8 +443,9 @@ function renderAvatar() {
         // Trocar o gênero já sugere o cabelo típico (o usuário ainda pode mudar depois)
         if (chave === 'genero') {
           if (idx === 1 && meuAvatar.cabelo === 0) meuAvatar.cabelo = 1;
-          if (idx === 0 && meuAvatar.cabelo === 1) meuAvatar.cabelo = 0;
+          if (!VALE[0].cabelo(meuAvatar.cabelo) && idx === 0) meuAvatar.cabelo = 0;
           if (idx === 0 && meuAvatar.roupa === 2) meuAvatar.roupa = 0;
+          if (idx === 0) meuAvatar.pronto = 0; // prontos existem só no feminino
         }
         mostrar(); renderAvatarOpcoes(box);
       };
@@ -452,14 +453,23 @@ function renderAvatar() {
     });
     linha.appendChild(fila); box.appendChild(linha);
   });
+  renderAvatarOpcoes(box); // aplica já na abertura quais opções valem para o gênero salvo
   const ok = el('button', 'primary', 'Salvar boneco'); ok.type = 'button';
   ok.onclick = () => { salvarAvatar(meuAvatar); closeSheet(); toast('Boneco salvo'); };
   box.appendChild(ok);
 }
 
+// Separa as opções por gênero: o que não vale para o gênero escolhido some do menu.
+// VALE[genero] diz quais cabelos/roupas existem; linhas inteiras são escondidas em LINHAS_PRONTO quando há personagem pronto.
+const VALE = [
+  { cabelo: i => [0, 3, 4].includes(i), roupa: i => i !== 2 },   // masculino: curto, careca, moicano; sem vestido
+  { cabelo: i => [0, 1, 2, 3].includes(i), roupa: () => true },  // feminino: curto, longo, coque, careca
+];
+const LINHAS_PRONTO = ['pele', 'cabelo', 'corCabelo', 'camisa', 'roupa', 'corCalca', 'acessorio', 'corrente']; // personagem pronto já vem vestido
+
 // Atualiza só o destaque e os ícones das opções (sem recriar a prévia 3D)
 function renderAvatarOpcoes(box) {
-  const chaves = ['genero', 'pele', 'cabelo', 'corCabelo', 'camisa', 'roupa', 'corCalca', 'acessorio', 'corrente', 'modeloCarro', 'corCarro'];
+  const chaves = ['genero', 'pronto', 'pele', 'cabelo', 'corCabelo', 'camisa', 'roupa', 'corCalca', 'acessorio', 'corrente', 'modeloCarro', 'corCarro'];
   box.querySelectorAll('.opcoes').forEach((linha, i) => {
     const chave = chaves[i];
     linha.querySelectorAll('.opcao').forEach((b, idx) => {
@@ -467,7 +477,12 @@ function renderAvatarOpcoes(box) {
       const nome = b.querySelector('.opcao-nome');
       b.innerHTML = Avatar.mini({ ...meuAvatar, [chave]: idx }, chave, 44);
       if (nome) b.appendChild(nome);
+      const regra = VALE[meuAvatar.genero] && VALE[meuAvatar.genero][chave];
+      b.style.display = regra && !regra(idx) ? 'none' : '';
     });
+    const so_f = chave === 'pronto' && meuAvatar.genero !== 1;
+    const veste = meuAvatar.genero === 1 && meuAvatar.pronto > 0 && LINHAS_PRONTO.includes(chave);
+    linha.style.display = so_f || veste ? 'none' : '';
   });
 }
 

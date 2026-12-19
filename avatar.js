@@ -33,13 +33,16 @@
   // Modelos 3D de carro (Kenney Car Kit, CC0): o nome aqui é o do menu; o arquivo fica em avatar3d.js
   const MODELOS_CARRO = ['Sedan', 'Esportivo', 'SUV', 'Táxi', 'Polícia', 'Van'];
 
+  // Personagens prontos (só feminino, pack Quaternius Women, CC0): 0 = montar o boneco peça por peça
+  const PRONTOS = ['Personalizado', 'Aventureira', 'Formal', 'Medieval', 'Punk', 'Sci-Fi', 'Soldado', 'Terno', 'Bruxa', 'Operária'];
+
   const OPCOES = {
-    genero: GENEROS, pele: PELE, corCabelo: COR_CABELO, camisa: CAMISA,
+    pronto: PRONTOS, genero: GENEROS, pele: PELE, corCabelo: COR_CABELO, camisa: CAMISA,
     cabelo: ESTILOS, acessorio: ACESSORIOS,
     roupa: ROUPAS, corrente: CORRENTES, corCarro: CARRO, corCalca: CALCA, modeloCarro: MODELOS_CARRO,
   };
 
-  const padrao = () => ({ genero: 0, pele: 1, cabelo: 0, corCabelo: 0, camisa: 0, acessorio: 0, roupa: 0, corrente: 0, corCarro: 0, corCalca: 0, modeloCarro: 0 });
+  const padrao = () => ({ genero: 0, pele: 1, cabelo: 0, corCabelo: 0, camisa: 0, acessorio: 0, roupa: 0, corrente: 0, corCarro: 0, corCalca: 0, modeloCarro: 0, pronto: 0 }); // pronto fica por último: salvos antigos sem ele viram 0
 
   // Garante índices inteiros dentro da faixa: qualquer lixo vira o valor padrão
   function limpar(av) {
