@@ -39,7 +39,7 @@
 
   // Situação atual, lida pela interface
   const s = { logado: false, uid: '', email: '', nome: '', parceiro: '', codigo: '', casalId: null, msg: '', ocupado: false,
-    avatar: null, avatarParceiro: null, posParceiro: null };
+    avatar: null, avatarParceiro: null, posParceiro: null, salvoEm: 0 };
   let canal = null;        // canal de tempo real
   let ultimoEnvio = 0;     // carimbo "t" do último estado que EU enviei (para ignorar o eco)
   let timer = null;        // espera curta para juntar várias mudanças em um envio
@@ -164,9 +164,14 @@
     await carregarPosicao();
 
     const remoto = data.estado, local = pegar();
+    // Aparelho que nunca sincronizou com ESTE casal (app reinstalado ou celular novo): a nuvem manda,
+    // mesmo que o estado local pareça mais novo (ex.: a pessoa mexeu no app antes de entrar na conta).
+    const estranho = localStorage.getItem('ms.casalSync') !== data.id;
     if (!remoto) { if (local) await enviar(); }
-    else if (adotarRemoto || !local || (remoto.t || 0) > (local.t || 0)) aplicar(remoto);
+    else if (adotarRemoto || !local || estranho || (remoto.t || 0) > (local.t || 0)) aplicar(remoto);
     else if ((local.t || 0) > (remoto.t || 0)) await enviar();
+    localStorage.setItem('ms.casalSync', data.id);
+    if (remoto && (adotarRemoto || estranho || (remoto.t || 0) >= ((local && local.t) || 0))) s.salvoEm = Date.now();
     avisar('');
   }
 
@@ -174,7 +179,7 @@
   function empurrar() {
     if (!ligada || !s.casalId) return;
     clearTimeout(timer);
-    timer = setTimeout(enviar, 600);
+    timer = setTimeout(() => { timer = null; enviar(); }, 600);
   }
 
   async function enviar() {
@@ -182,7 +187,7 @@
     if (!local || !s.casalId || !navigator.onLine) return;
     ultimoEnvio = local.t || 0;
     const { error } = await sb.from('casais').update({ estado: local }).eq('id', s.casalId);
-    if (error) avisar('Não sincronizou: ' + erro(error));
+    if (error) avisar('Não sincronizou: ' + erro(error)); else { s.salvoEm = Date.now(); aoMudar(); }
   }
 
   /* ---------- Tempo real ---------- */
@@ -233,7 +238,11 @@
     });
     // Voltou a ter internet ou o app voltou ao primeiro plano: confere a nuvem
     window.addEventListener('online', () => sincronizar(false));
-    document.addEventListener('visibilitychange', () => { if (!document.hidden) sincronizar(false); });
+    document.addEventListener('visibilitychange', () => {
+      if (!document.hidden) return sincronizar(false);
+      // Indo para segundo plano com envio na espera: manda agora, antes do sistema congelar o app
+      if (timer) { clearTimeout(timer); timer = null; enviar(); }
+    });
   }
 
   window.Nuvem = {
