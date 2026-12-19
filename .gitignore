@@ -18,6 +18,9 @@ CLAUDE.md
 CLAUDE.local.md
 .claude/
 
+# Config local do Android Studio / JetBrains
+.idea/
+
 # Índice do CodeGraph
 .codegraph/
 
