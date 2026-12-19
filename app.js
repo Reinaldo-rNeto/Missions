@@ -408,7 +408,7 @@ function renderAvatar() {
   const previa = el('div', 'avatar-previa');
   const mostrar = () => { previa.innerHTML = Avatar.svg(meuAvatar, 'pe') + Avatar.svg(meuAvatar, 'carro'); }; // SVG gerado por Avatar (só índices validados)
   mostrar(); box.appendChild(previa);
-  const partes = [['pele', 'Pele'], ['cabelo', 'Cabelo'], ['corCabelo', 'Cor do cabelo'], ['camisa', 'Camisa'], ['acessorio', 'Acessório']];
+  const partes = [['pele', 'Pele'], ['cabelo', 'Cabelo'], ['corCabelo', 'Cor do cabelo'], ['camisa', 'Camisa'], ['roupa', 'Roupa'], ['corCalca', 'Calça'], ['acessorio', 'Acessório'], ['corrente', 'Corrente'], ['corCarro', 'Cor do carro']];
   partes.forEach(([chave, rotulo]) => {
     const linha = el('div', 'opcoes'); linha.appendChild(el('small', '', rotulo));
     const fila = el('div', 'fila');
@@ -594,7 +594,7 @@ const SIM = new URLSearchParams(location.search).has('sim');
 function iniciarSim() {
   const base = state && state.missions[0] ? [state.missions[0].lat, state.missions[0].lng] : CENTRO_PADRAO;
   let i = 0, eu = [...base];
-  const parceiro = { nome: 'Giulia', avatar: { pele: 2, cabelo: 1, corCabelo: 1, camisa: 2, acessorio: 0 }, lat: base[0] + 0.006, lng: base[1] + 0.008, modo: 'pe', t: Date.now() };
+  const parceiro = { nome: 'Giulia', avatar: { pele: 2, cabelo: 1, corCabelo: 1, camisa: 2, acessorio: 0, roupa: 0, corrente: 1, corCarro: 2, corCalca: 1 }, lat: base[0] + 0.006, lng: base[1] + 0.008, modo: 'pe', t: Date.now() };
   parceiroSim = parceiro;
   map.setView(base, 15);
   setInterval(() => {

@@ -5,18 +5,19 @@
  *  - a pé: personagem low-poly com as animações Walk (andando) e Idle (parado);
  *  - de carro: carro low-poly com as rodas girando;
  *  - o modelo gira para a direção em que a pessoa anda (data-rumo, gravado por avatar.js).
- * Pele, cabelo e camisa seguem as cores escolhidas na tela "Boneco"; a camisa também pinta o carro.
+ * Pele, cabelo, camisa e calça seguem as cores da tela "Boneco"; o carro tem cor própria.
+ * Boné, óculos, corrente e jaqueta aberta são peças 3D feitas em código, presas aos ossos.
  *
  * Como usar: já vem ligado no index.html (<script type="module" src="avatar3d.js">).
  *  Testar: node --check não serve (é módulo); abrir http://localhost:8080/?sim=1 e olhar o mapa.
  *
  * Perguntas rápidas:
  *  - E se o aparelho não tiver WebGL ou o modelo falhar?  Fica o SVG de antes (avatar.js); nada quebra.
- *  - De onde vêm os modelos?  modelos/personagem.glb (Quaternius, "Character Animated") e
+ *  - De onde vêm os modelos?  modelos/casual.glb (Quaternius, "Ultimate Modular Men", Casual Character) e
  *    modelos/carro.glb (Quaternius, "Car"), ambos CC0 (domínio público) via poly.pizza.
  *  - Funciona offline?  Sim: three.js e os modelos estão no cache do sw.js.
  *  - Quantos contextos WebGL?  Um só, compartilhado: cada marcador recebe uma cópia 2D do quadro.
- *  - Estilo de cabelo e acessórios?  O modelo é um só; valem as cores (pele, cabelo, camisa).
+ *  - Estilo de cabelo?  O modelo é um só: vale a cor. Boné, óculos, corrente e jaqueta valem em 3D.
  */
 import * as THREE from 'three';
 import { GLTFLoader } from './vendor/three/GLTFLoader.js';
@@ -74,6 +75,73 @@ function pintar(raiz, porNome) {
   });
 }
 
+const JAQUETA = '#2b2f3a'; // cor da jaqueta (a camisa aparece só na frente aberta)
+
+// Material simples e opaco para as peças feitas em código
+const mat = cor => new THREE.MeshStandardMaterial({ color: cor, roughness: 0.6, metalness: 0.1 });
+
+// Cria um grupo preso ao osso, com eixos iguais aos da cena (y para cima, z para a frente) e escala 1:
+// assim as medidas das peças abaixo são em unidades da cena, sem depender da orientação do osso
+function ancora(osso) {
+  const p = new THREE.Vector3(), q = new THREE.Quaternion(), s = new THREE.Vector3();
+  osso.matrixWorld.decompose(p, q, s);
+  const g = new THREE.Group();
+  g.quaternion.copy(q).invert(); g.scale.set(1 / s.x, 1 / s.y, 1 / s.z);
+  osso.add(g);
+  return g;
+}
+
+// Boné, óculos, corrente e peito da jaqueta: peças 3D presas aos ossos (acompanham a animação)
+function acessorios(modelo, cena, av, O) {
+  cena.updateMatrixWorld(true);
+  const osso = nome => { let r = null; modelo.traverse(o => { if (o.name === nome && !o.isMesh) r = o; }); return r; };
+  const cab = osso('Head'), fim = osso('Head_end'), peito = osso('Chest');
+  if (!cab || !fim || !peito) return;
+  const pos = o => o.getWorldPosition(new THREE.Vector3());
+  const H = pos(fim).y - pos(cab).y;            // altura da cabeça em unidades da cena
+  const R = H * 0.5;                            // raio aproximado do crânio
+  const centro = H * 0.5;                       // centro da cabeça acima do osso Head
+
+  const c = ancora(cab);
+  if (av.acessorio === 2) { // boné: cúpula + aba para a frente
+    const cupula = new THREE.Mesh(new THREE.SphereGeometry(R * 1.12, 20, 12, 0, Math.PI * 2, 0, Math.PI / 2), mat('#e63946'));
+    cupula.position.set(0, centro + R * 0.1, 0);
+    const aba = new THREE.Mesh(new THREE.BoxGeometry(R * 1.1, R * 0.07, R * 0.7), mat('#b82b36'));
+    aba.position.set(0, centro + R * 0.35, R * 1.15);
+    c.add(cupula, aba);
+  }
+  if (av.acessorio === 1 || av.acessorio === 3) { // óculos: duas lentes + ponte
+    const escuro = av.acessorio === 3;
+    const m = mat(escuro ? '#111111' : '#222222');
+    for (const x of [-1, 1]) {
+      const lente = escuro
+        ? new THREE.Mesh(new THREE.BoxGeometry(R * 0.55, R * 0.3, R * 0.06), m)
+        : new THREE.Mesh(new THREE.TorusGeometry(R * 0.2, R * 0.04, 8, 16), m);
+      lente.position.set(x * R * 0.33, centro + R * 0.05, R * 0.95);
+      c.add(lente);
+    }
+    const ponte = new THREE.Mesh(new THREE.BoxGeometry(R * 0.2, R * 0.05, R * 0.05), m);
+    ponte.position.set(0, centro + R * 0.07, R * 0.95); c.add(ponte);
+  }
+
+  const corCorr = window.Avatar.COR_CORRENTE[av.corrente];
+  const p = ancora(peito); // origem no osso do peito: y sobe até o pescoço, z sai pela frente do peito
+  if (corCorr) { // corrente: arco pendurado no peito (U) + pingente
+    const m = mat(corCorr);
+    const arco = new THREE.Mesh(new THREE.TorusGeometry(R * 0.7, R * 0.06, 8, 24, Math.PI), m);
+    arco.rotation.z = Math.PI; arco.position.set(0, R * 0.95, R * 0.95);
+    const ping = new THREE.Mesh(new THREE.SphereGeometry(R * 0.16, 10, 8), m);
+    ping.position.set(0, R * 0.25, R * 0.97);
+    p.add(arco, ping);
+  }
+
+  if (av.roupa === 1) { // jaqueta aberta: faixa da camisa no meio do peito
+    const faixa = new THREE.Mesh(new THREE.BoxGeometry(R * 0.55, R * 2.6, R * 0.1), mat(O.camisa[av.camisa]));
+    faixa.position.set(0, -R * 0.2, R * 0.9);
+    p.add(faixa);
+  }
+}
+
 // Cria o modelo 3D de um marcador (tipo 'pe' ou 'carro') com as cores do avatar
 async function criar(tipo, av) {
   const O = cores();
@@ -81,14 +149,14 @@ async function criar(tipo, av) {
   cena.add(new THREE.HemisphereLight(0xffffff, 0x556070, 2.4));
   const sol = new THREE.DirectionalLight(0xffffff, 2); sol.position.set(3, 6, 4); cena.add(sol);
 
-  const gltf = await carregar(tipo === 'carro' ? 'modelos/carro.glb' : 'modelos/personagem.glb');
+  const gltf = await carregar(tipo === 'carro' ? 'modelos/carro.glb' : 'modelos/casual.glb');
   const modelo = clone(gltf.scene);
   const grupo = new THREE.Group(); // gira para o rumo; o modelo fica dentro, já centrado
   grupo.add(modelo); cena.add(grupo);
   const inst = { cena, grupo, tipo, rumo: Math.PI, rodas: [], mixer: null, acoes: {}, atual: null };
 
   if (tipo === 'carro') {
-    pintar(modelo, { Blue: O.camisa[av.camisa] });
+    pintar(modelo, { Blue: O.corCarro[av.corCarro] });
     normalizar(modelo, COMPRIMENTO_CARRO, 'z');
     // Cada roda ganha um pivô no próprio centro, para girar sem "orbitar"
     modelo.traverse(o => {
@@ -99,11 +167,13 @@ async function criar(tipo, av) {
     });
     inst.camera = { y: 3.6, z: 8.2, alvoY: 0.7 };
   } else {
+    // Materiais do casual.glb: LightBrown = roupa de cima, LightBlue = calça, Skin = pele, Hair = cabelo
     pintar(modelo, {
-      Skin: O.pele[av.pele], Hair: O.corCabelo[av.corCabelo],
-      Shirt: O.camisa[av.camisa], UnderShirt: O.camisa[av.camisa],
+      Skin: O.pele[av.pele], Hair: O.corCabelo[av.corCabelo], Eyebrows: O.corCabelo[av.corCabelo],
+      LightBrown: av.roupa === 1 ? JAQUETA : O.camisa[av.camisa], LightBlue: O.corCalca[av.corCalca],
     });
     normalizarOsso(modelo, ALTURA_PE * 0.9); // ossos vão do pé à cabeça: ~90% da altura visível
+    acessorios(modelo, cena, av, O);
     inst.mixer = new THREE.AnimationMixer(modelo);
     for (const nome of ['Idle', 'Walk', 'Run']) {
       const clip = THREE.AnimationClip.findByName(gltf.animations, nome);
@@ -140,7 +210,7 @@ function quadro(agora) {
     if (!e) { // primeira vez neste elemento: carrega o modelo e troca o SVG por um canvas
       estado.set(el, e = { pronto: false });
       const av = window.Avatar.limpar(Object.fromEntries(
-        ['pele', 'cabelo', 'corCabelo', 'camisa', 'acessorio'].map((k, i) => [k, +(el.dataset.av || '').split(',')[i]])));
+        Object.keys(window.Avatar.padrao()).map((k, i) => [k, +(el.dataset.av || '').split(',')[i]])));
       criar(el.dataset.modo === 'carro' ? 'carro' : 'pe', av).then(inst => {
         const canvas = document.createElement('canvas'); canvas.width = canvas.height = TAM;
         corpo.replaceChildren(canvas); corpo.dataset.tresd = '1'; corpo.style.transform = '';
