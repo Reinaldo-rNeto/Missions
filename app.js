@@ -453,7 +453,7 @@ function atualizarMinhaPosicao(c, velGps, quando) {
 
 /* ---------- Parceiro no mapa, distância e rota ---------- */
 
-let parceiroMarker = null, linhaParceiro = null, parceiroSim = null;
+let parceiroMarker = null, parceiroSim = null;
 const DISTANTE = 300; // metros: acima disso aparece o cartão com a rota
 
 // Quem é o parceiro agora: dado da nuvem, ou o falso do modo ?sim
@@ -469,11 +469,45 @@ function linkRota(de, para, modoRota) {
     '&travelmode=' + (modoRota === 'carro' ? 'driving' : 'walking');
 }
 
+// Rota estilo GTA: contorno escuro + faixa rosa + setas brancas correndo, seguindo as ruas.
+// Sem internet ou sem resposta do servidor: linha reta tracejada.
+let camadasRota = null, rotaInfo = null, rotaSeq = 0;
+function limparRota() {
+  if (camadasRota) { camadasRota.remove(); camadasRota = null; }
+  rotaInfo = null; rotaSeq++;
+}
+function pintarRota(pontos, reta) {
+  if (!camadasRota) camadasRota = L.layerGroup().addTo(map);
+  camadasRota.clearLayers();
+  if (reta) {
+    L.polyline(pontos, { color: '#ff3d9a', weight: 3, dashArray: '6 8', opacity: 0.8 }).addTo(camadasRota);
+    return;
+  }
+  const base = { lineCap: 'round', lineJoin: 'round', interactive: false };
+  L.polyline(pontos, { ...base, color: '#14061f', weight: 11, opacity: 0.9 }).addTo(camadasRota);
+  L.polyline(pontos, { ...base, color: '#ff3d9a', weight: 7, opacity: 1 }).addTo(camadasRota);
+  L.polyline(pontos, { ...base, color: '#ffffff', weight: 2.5, opacity: 0.9, dashArray: '2 16', className: 'rota-fluxo' }).addTo(camadasRota);
+}
+function desenharRota(de, para, longe) {
+  if (!longe) { limparRota(); return; }
+  const eu = ++rotaSeq;
+  if (!camadasRota) pintarRota([de, para], true); // enquanto a rota não chega, linha reta
+  Rota.buscar(de, para, modo).then(r => {
+    if (eu !== rotaSeq || !r) return; // chegou atrasada ou falhou
+    rotaInfo = r; pintarRota(r.pontos, false); renderTempoRota();
+  });
+}
+// Mostra distância e tempo da rota no cartão do parceiro
+function renderTempoRota() {
+  const alvo = document.getElementById('rotaTempo');
+  if (alvo && rotaInfo) alvo.textContent = 'Rota: ' + distTexto(rotaInfo.metros) + ' | ' + Math.max(1, Math.round(rotaInfo.segundos / 60)) + ' min';
+}
+
 function renderParceiro() {
   const p = parceiroAtual(), card = $('partnerCard');
   if (!p) {
     if (parceiroMarker) { parceiroMarker.remove(); parceiroMarker = null; }
-    if (linhaParceiro) { linhaParceiro.remove(); linhaParceiro = null; }
+    limparRota();
     card.hidden = true; return;
   }
   const pos = [p.lat, p.lng];
@@ -490,15 +524,16 @@ function renderParceiro() {
 
   if (!meMarker) { card.hidden = true; return; }
   const eu = meMarker.getLatLng(), d = metros([eu.lat, eu.lng], pos);
-  if (linhaParceiro) linhaParceiro.setLatLngs([[eu.lat, eu.lng], pos]);
-  else linhaParceiro = L.polyline([[eu.lat, eu.lng], pos], { color: '#ff3d9a', weight: 3, dashArray: '6 8', opacity: 0.8 }).addTo(map);
-  linhaParceiro.setStyle({ opacity: d > DISTANTE ? 0.8 : 0 });
+  const longe = d > DISTANTE;
+  desenharRota([eu.lat, eu.lng], pos, longe);
 
   const min = Math.round((Date.now() - (p.t || Date.now())) / 60000);
   card.replaceChildren(
     el('strong', '', (p.nome || 'Parceiro(a)') + ' está a ' + distTexto(d)),
     el('small', '', (p.modo === 'carro' ? 'De carro' : 'A pé') + (min >= 2 ? ' | visto há ' + min + ' min' : ' | ao vivo')),
   );
+  if (longe) card.appendChild(el('small', '', '')).id = 'rotaTempo';
+  renderTempoRota();
   const acoes = el('div', 'active-actions');
   const ver = el('button', '', 'Ver os dois'); ver.onclick = () => map.fitBounds([[eu.lat, eu.lng], pos], { padding: [60, 60] });
   acoes.appendChild(ver);

@@ -192,4 +192,9 @@ select option { color: #000; }
 
 /* Boneco 3D (avatar3d.js): o canvas substitui o SVG; sem quicar, o modelo ja anima */
 .boneco .corpo.tresd { animation: none !important; }
-.boneco .corpo canvas { display: block; width: 84px; height: 84px; margin-bottom: -14px; }
+.boneco .corpo canvas { display: block; width: 104px; height: 104px; margin: 0 -18px -16px; }
+
+/* Rota estilo GTA: setas brancas correndo pelo caminho */
+.rota-fluxo { animation: fluxo 0.8s linear infinite; }
+@keyframes fluxo { to { stroke-dashoffset: -18; } }
+@media (prefers-reduced-motion: reduce) { .rota-fluxo { animation: none; } }
