@@ -1,13 +1,14 @@
 /*
  * Missões Secundárias — sincronização na nuvem (Supabase).
  *
- * O que faz: login por e-mail (link ou código), cria/entra em um "casal" com código
+ * O que faz: login por e-mail e senha, cria/entra em um "casal" com código
  * curto e mantém o estado do jogo igual nos dois celulares, em tempo real.
  * O localStorage continua sendo a base: sem internet ou sem login o app funciona igual.
  *
  * Como usar:
  *   1. Rodar supabase.sql no SQL Editor do Supabase (uma vez).
  *   2. Copiar config.example.js para config.js e preencher URL e chave publishable.
+ *   (No Supabase: Authentication > Sign In / Providers > Email > desligar "Confirm email".)
  *   3. python -m http.server 8080  ->  http://localhost:8080  ->  botão "Casal".
  *   Checar sintaxe: node --check nuvem.js
  *
@@ -17,7 +18,7 @@
  *  - E se os dois editarem offline?  Vale o estado com "t" (carimbo de tempo) mais novo.
  *  - Quem entra com o código?  Adota o estado do casal; o dele local é substituído.
  *
- * Interface pública (window.Nuvem): iniciar, info, enviarLink, confirmarCodigo,
+ * Interface pública (window.Nuvem): iniciar, info, criarConta, entrar,
  * criarCasal(nome), entrarCasal(codigo, nome),
  * definirNome, sair, empurrar.
  */
@@ -44,28 +45,28 @@
   function avisar(msg) { s.msg = msg || ''; aoMudar(); }
   const erro = e => (e && e.message) ? e.message : 'Erro de conexão';
 
-  /* ---------- Login ---------- */
+  /* ---------- Login (e-mail e senha; a senha nunca é guardada pelo app) ---------- */
 
-  // Manda o e-mail com link (e código, se o modelo do e-mail tiver {{ .Token }})
-  async function enviarLink(email) {
+  // Cria a conta com e-mail e senha (cada pessoa faz a sua, no próprio celular)
+  async function criarConta(email, senha) {
     if (!ligada) return avisar('Nuvem desligada: falta config.js');
-    s.ocupado = true; avisar('Enviando e-mail...');
-    const { error } = await sb.auth.signInWithOtp({
-      email: email.trim(),
-      options: { emailRedirectTo: location.origin + location.pathname },
-    });
+    if (senha.length < 8) return avisar('A senha precisa ter pelo menos 8 caracteres');
+    s.ocupado = true; avisar('Criando conta...');
+    const { data, error } = await sb.auth.signUp({ email: email.trim(), password: senha });
     s.ocupado = false;
-    avisar(error ? erro(error) : 'E-mail enviado. Abra o link ou digite o código.');
+    if (error) return avisar(erro(error));
+    // Sem sessão = o projeto ainda exige confirmar e-mail (Confirm email ligado no Supabase)
+    if (!data.session) avisar('Conta criada. Confirme pelo e-mail enviado e depois entre.');
+    // Com sessão, onAuthStateChange cuida do resto
   }
 
-  // Alternativa ao link: digitar o código de 6 dígitos que chegou no e-mail
-  async function confirmarCodigo(email, token) {
-    if (!ligada) return;
-    s.ocupado = true; avisar('Confirmando...');
-    const { error } = await sb.auth.verifyOtp({ email: email.trim(), token: token.trim(), type: 'email' });
+  // Entra numa conta que já existe
+  async function entrar(email, senha) {
+    if (!ligada) return avisar('Nuvem desligada: falta config.js');
+    s.ocupado = true; avisar('Entrando...');
+    const { error } = await sb.auth.signInWithPassword({ email: email.trim(), password: senha });
     s.ocupado = false;
-    if (error) avisar(erro(error));
-    // Em caso de sucesso, onAuthStateChange cuida do resto
+    avisar(error ? (/invalid login/i.test(error.message) ? 'E-mail ou senha incorretos' : erro(error)) : '');
   }
 
   async function sair() {
@@ -189,7 +190,7 @@
   }
 
   window.Nuvem = {
-    iniciar, enviarLink, confirmarCodigo, criarCasal, entrarCasal, definirNome, sair, empurrar,
+    iniciar, criarConta, entrar, criarCasal, entrarCasal, definirNome, sair, empurrar,
     info: () => ({ ...s, ligada }),
   };
 })();
