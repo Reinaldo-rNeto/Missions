@@ -1,0 +1,84 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#14061f">
+  <title>Missões Secundárias</title>
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="vendor/leaflet.css">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <!-- Mapa ocupa a tela inteira; o resto flutua por cima -->
+  <div id="map" aria-label="Mapa das missões"></div>
+  <div id="crosshair" hidden></div>
+
+  <!-- HUD no topo: dinheiro, nível e barra de XP -->
+  <header class="hud">
+    <div class="hud-money" id="hudMoney">R$ 0</div>
+    <div class="hud-level">
+      <span id="hudLevel">NÍVEL 1</span>
+      <div class="xp"><div class="xp-fill" id="xpFill"></div></div>
+    </div>
+  </header>
+
+  <!-- Missão ativa: cartão fixo logo abaixo do HUD -->
+  <section class="active-card" id="activeCard" hidden></section>
+
+  <!-- Dica mostrada enquanto escolhe o local no mapa -->
+  <div class="pick-hint" id="pickHint" hidden>
+    Toque no mapa para escolher o local
+    <button type="button" id="pickCancel">Cancelar</button>
+  </div>
+
+  <!-- Barra inferior -->
+  <nav class="bar">
+    <button type="button" id="btnList">Missões</button>
+    <button type="button" id="btnNew" class="primary">Nova missão</button>
+    <button type="button" id="btnLocate">Minha posição</button>
+  </nav>
+
+  <!-- Painel inferior: lista de missões ou formulário -->
+  <aside class="sheet" id="sheet" hidden>
+    <div class="sheet-head">
+      <h2 id="sheetTitle">Missões</h2>
+      <button type="button" id="sheetClose" aria-label="Fechar">Fechar</button>
+    </div>
+
+    <div id="viewList">
+      <ul class="missions" id="missionList"></ul>
+    </div>
+
+    <form id="viewForm" hidden autocomplete="off">
+      <label>Título
+        <input id="fTitle" maxlength="60" required placeholder="Traga um café para ela">
+      </label>
+      <label>Detalhes
+        <textarea id="fDesc" maxlength="140" rows="2" placeholder="Um café gelado, por favor."></textarea>
+      </label>
+      <div class="row">
+        <label>Recompensa (R$)
+          <input id="fReward" type="number" min="0" max="99999" value="50" inputmode="numeric">
+        </label>
+        <label>Tipo
+          <select id="fKind">
+            <option value="secundaria">Secundária</option>
+            <option value="principal">Principal</option>
+          </select>
+        </label>
+      </div>
+      <button type="button" id="fPlace">Escolher local no mapa</button>
+      <p class="place-info" id="fPlaceInfo">Local: centro do mapa</p>
+      <button type="submit" class="primary">Criar missão</button>
+    </form>
+  </aside>
+
+  <!-- Avisos rápidos: missão cumprida, nível novo -->
+  <div class="toast" id="toast" hidden></div>
+
+  <script src="vendor/leaflet.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

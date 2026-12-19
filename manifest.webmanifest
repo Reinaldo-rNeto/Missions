@@ -1,0 +1,13 @@
+{
+  "name": "Missões Secundárias",
+  "short_name": "Missões",
+  "description": "Tarefas do casal viram missões estilo GTA, com mapa e recompensas.",
+  "start_url": "./index.html",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#14061f",
+  "theme_color": "#14061f",
+  "icons": [
+    { "src": "icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any maskable" }
+  ]
+}

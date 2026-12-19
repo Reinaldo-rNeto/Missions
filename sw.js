@@ -1,0 +1,25 @@
+/*
+ * Service worker: deixa o app abrir offline.
+ * Guarda o "casco" do app (HTML, CSS, JS, Leaflet) no primeiro acesso e serve do cache depois.
+ * As tiles do mapa vão direto para a rede (precisam de internet).
+ * Ao mudar qualquer arquivo do app, aumente a versão em CACHE para renovar o cache.
+ */
+const CACHE = 'ms-v1';
+const CASCA = ['./', 'index.html', 'style.css', 'app.js', 'manifest.webmanifest', 'icon.svg', 'vendor/leaflet.js', 'vendor/leaflet.css'];
+
+self.addEventListener('install', e => {
+  e.waitUntil(caches.open(CACHE).then(c => c.addAll(CASCA)));
+  self.skipWaiting();
+});
+
+self.addEventListener('activate', e => {
+  // Apaga caches de versões antigas
+  e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== CACHE).map(k => caches.delete(k)))));
+  self.clients.claim();
+});
+
+self.addEventListener('fetch', e => {
+  const url = new URL(e.request.url);
+  if (url.origin !== location.origin) return; // tiles e outros domínios: rede
+  e.respondWith(caches.match(e.request).then(r => r || fetch(e.request)));
+});

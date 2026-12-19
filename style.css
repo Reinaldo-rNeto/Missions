@@ -1,0 +1,139 @@
+/* Missões Secundárias — estilo inspirado em GTA VI (só o estilo, sem assets da Rockstar).
+   Paleta: pôr do sol rosa, roxo e laranja sobre fundo escuro. Mobile-first. */
+
+:root {
+  --bg: #14061f;
+  --panel: rgba(24, 8, 40, 0.92);
+  --pink: #ff3d9a;
+  --orange: #ff9a3d;
+  --purple: #8a3dff;
+  --text: #fff3fb;
+  --muted: #c9a9d6;
+  --sunset: linear-gradient(135deg, var(--pink), var(--orange));
+  --font: "Arial Narrow", "Roboto Condensed", "Segoe UI", system-ui, sans-serif;
+}
+
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text); font-family: var(--font); }
+button { font: inherit; color: inherit; cursor: pointer; }
+[hidden] { display: none !important; }
+
+/* Mapa escuro: inverte as tiles claras do OpenStreetMap e tinge de roxo */
+#map { position: fixed; inset: 0; z-index: 0; background: #1b0b2b; }
+#map .leaflet-tile-pane { filter: invert(1) hue-rotate(250deg) saturate(0.7) brightness(0.85) contrast(0.95); }
+.leaflet-control-attribution { background: rgba(20, 6, 31, 0.7) !important; color: var(--muted) !important; font-size: 9px; }
+.leaflet-control-attribution a { color: var(--orange) !important; }
+.leaflet-control-zoom { display: none; }
+
+/* Mira usada ao escolher o local */
+#crosshair { position: fixed; inset: 0; z-index: 5; pointer-events: none; }
+#crosshair::before, #crosshair::after { content: ""; position: absolute; background: var(--pink); }
+#crosshair::before { left: 50%; top: calc(50% - 14px); width: 2px; height: 28px; margin-left: -1px; }
+#crosshair::after { top: 50%; left: calc(50% - 14px); height: 2px; width: 28px; margin-top: -1px; }
+
+/* HUD */
+.hud {
+  position: fixed; z-index: 10; top: 0; left: 0; right: 0;
+  display: flex; justify-content: space-between; align-items: flex-start; gap: 12px;
+  padding: calc(env(safe-area-inset-top) + 12px) 14px 8px;
+  background: linear-gradient(to bottom, rgba(20, 6, 31, 0.85), transparent);
+  pointer-events: none;
+}
+.hud-money { font-size: 28px; font-weight: 800; letter-spacing: 1px; text-shadow: 0 0 12px var(--pink); }
+.hud-level { text-align: right; font-size: 13px; font-weight: 700; letter-spacing: 2px; color: var(--orange); }
+.xp { width: 120px; height: 6px; margin-top: 4px; background: rgba(255,255,255,0.18); border-radius: 3px; overflow: hidden; }
+.xp-fill { height: 100%; width: 0; background: var(--sunset); transition: width 0.5s; }
+
+/* Cartão da missão ativa */
+.active-card {
+  position: fixed; z-index: 10; top: calc(env(safe-area-inset-top) + 64px); left: 14px; right: 14px;
+  padding: 12px 14px; background: var(--panel); border-left: 4px solid var(--pink); border-radius: 6px;
+  box-shadow: 0 6px 24px rgba(0,0,0,0.5);
+}
+.active-card small { display: block; color: var(--orange); font-weight: 700; letter-spacing: 2px; text-transform: uppercase; font-size: 11px; }
+.active-card strong { display: block; font-size: 18px; text-transform: uppercase; margin: 2px 0; }
+.active-card p { margin: 0 0 8px; color: var(--muted); font-size: 14px; }
+.active-actions { display: flex; gap: 8px; }
+
+/* Botões */
+button { background: rgba(255,255,255,0.1); border: 1px solid rgba(255,255,255,0.2); padding: 10px 14px; border-radius: 4px; text-transform: uppercase; letter-spacing: 1px; font-weight: 700; font-size: 13px; }
+button.primary { background: var(--sunset); border-color: transparent; color: #1a0626; }
+button:active { transform: scale(0.97); }
+
+/* Barra inferior */
+.bar {
+  position: fixed; z-index: 10; left: 0; right: 0; bottom: 0;
+  display: flex; gap: 8px; padding: 10px 14px calc(env(safe-area-inset-bottom) + 10px);
+  background: linear-gradient(to top, rgba(20, 6, 31, 0.95), transparent);
+}
+.bar button { flex: 1; }
+
+.pick-hint {
+  position: fixed; z-index: 11; left: 14px; right: 14px; bottom: calc(env(safe-area-inset-bottom) + 70px);
+  display: flex; justify-content: space-between; align-items: center; gap: 10px;
+  padding: 10px 14px; background: var(--panel); border: 1px solid var(--pink); border-radius: 6px; font-weight: 700;
+}
+
+/* Painel inferior */
+.sheet {
+  position: fixed; z-index: 20; left: 0; right: 0; bottom: 0; max-height: 78vh; overflow-y: auto;
+  padding: 14px 14px calc(env(safe-area-inset-bottom) + 14px);
+  background: var(--panel); border-top: 3px solid var(--pink); border-radius: 14px 14px 0 0;
+  backdrop-filter: blur(8px);
+}
+.sheet-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; }
+.sheet-head h2 { margin: 0; font-size: 20px; text-transform: uppercase; letter-spacing: 2px; }
+
+/* Lista de missões */
+.missions { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
+.mission { padding: 12px; background: rgba(255,255,255,0.06); border-left: 4px solid var(--purple); border-radius: 6px; }
+.mission.principal { border-left-color: var(--pink); }
+.mission.ativa { box-shadow: 0 0 0 1px var(--orange); }
+.mission.concluida { opacity: 0.5; }
+.mission .tag { font-size: 11px; font-weight: 700; letter-spacing: 2px; color: var(--orange); text-transform: uppercase; }
+.mission h3 { margin: 2px 0; font-size: 17px; text-transform: uppercase; }
+.mission p { margin: 0 0 8px; color: var(--muted); font-size: 14px; }
+.mission .meta { display: flex; justify-content: space-between; align-items: center; gap: 8px; font-weight: 700; }
+.reward { color: #7dffb0; }
+.empty { text-align: center; color: var(--muted); padding: 20px 0; }
+
+/* Formulário */
+form { display: grid; gap: 10px; }
+label { display: grid; gap: 4px; font-size: 12px; text-transform: uppercase; letter-spacing: 1px; color: var(--muted); }
+input, textarea, select {
+  width: 100%; padding: 10px; font: inherit; font-size: 16px; color: var(--text);
+  background: rgba(255,255,255,0.08); border: 1px solid rgba(255,255,255,0.2); border-radius: 4px;
+}
+select option { color: #000; }
+.row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.place-info { margin: 0; color: var(--orange); font-size: 13px; }
+
+/* Aviso rápido */
+.toast {
+  position: fixed; z-index: 30; left: 50%; top: 40%; transform: translateX(-50%);
+  padding: 14px 24px; text-align: center; font-size: 26px; font-weight: 800; letter-spacing: 3px; text-transform: uppercase;
+  color: var(--text); background: var(--panel); border-top: 3px solid var(--orange); border-bottom: 3px solid var(--pink);
+  animation: pop 2.4s ease forwards;
+}
+.toast small { display: block; font-size: 14px; letter-spacing: 2px; color: #7dffb0; }
+@keyframes pop {
+  0% { opacity: 0; transform: translateX(-50%) scale(0.8); }
+  12%, 80% { opacity: 1; transform: translateX(-50%) scale(1); }
+  100% { opacity: 0; transform: translateX(-50%) scale(1.05); }
+}
+
+/* Marcadores no mapa */
+.pin { width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center; font-weight: 800; color: #1a0626; background: var(--purple); border: 2px solid #fff; }
+.pin.principal { background: var(--pink); }
+.pin.ativa { background: var(--orange); animation: pulse 1.4s infinite; }
+.pin.concluida { background: #555; }
+@keyframes pulse {
+  0% { box-shadow: 0 0 0 0 rgba(255, 154, 61, 0.8); }
+  100% { box-shadow: 0 0 0 20px rgba(255, 154, 61, 0); }
+}
+.me { width: 14px; height: 14px; border-radius: 50%; background: #3dd5ff; border: 2px solid #fff; box-shadow: 0 0 10px #3dd5ff; }
+
+@media (prefers-reduced-motion: reduce) {
+  .pin.ativa, .toast { animation: none; }
+  .toast { opacity: 1; }
+}
