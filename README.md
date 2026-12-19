@@ -24,5 +24,10 @@ Abrir `http://localhost:8080`. No celular, abrir pelo IP do computador na mesma 
 ![Missão cumprida](prints/missao-cumprida.jpg)
 ![Lista de missões](prints/lista-missoes.jpg)
 
+## Créditos
+- Personagem 3D ("Character Animated") e carro ("Car"), de Quaternius, licença CC0 (domínio público), obtidos em [poly.pizza](https://poly.pizza). Ficam em `modelos/`.
+- [three.js](https://threejs.org) 0.160.0, licença MIT. Fica em `vendor/three/` e `vendor/utils/`.
+- Mapa: [Leaflet](https://leafletjs.com) e dados do [OpenStreetMap](https://www.openstreetmap.org/copyright).
+
 ## Próximos passos
 Sincronização na nuvem entre os dois celulares, notificação ao receber missão e auditoria de segurança antes de publicar.
