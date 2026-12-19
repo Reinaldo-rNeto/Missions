@@ -20,7 +20,8 @@
  *
  * Interface pública (window.Nuvem): iniciar, info, criarConta, entrar,
  * criarCasal(nome), entrarCasal(codigo, nome),
- * definirNome, sair, empurrar.
+ * definirNome, definirAvatar(av), enviarPosicao(lat, lng, modo), pararPosicao,
+ * sair, empurrar.
  */
 'use strict';
 
@@ -37,7 +38,8 @@
   let pegar = () => null, aplicar = () => {}, aoMudar = () => {};
 
   // Situação atual, lida pela interface
-  const s = { logado: false, uid: '', email: '', nome: '', parceiro: '', codigo: '', casalId: null, msg: '', ocupado: false };
+  const s = { logado: false, uid: '', email: '', nome: '', parceiro: '', codigo: '', casalId: null, msg: '', ocupado: false,
+    avatar: null, avatarParceiro: null, posParceiro: null };
   let canal = null;        // canal de tempo real
   let ultimoEnvio = 0;     // carimbo "t" do último estado que EU enviei (para ignorar o eco)
   let timer = null;        // espera curta para juntar várias mudanças em um envio
@@ -73,7 +75,7 @@
     if (!ligada) return;
     desligarCanal();
     await sb.auth.signOut();
-    Object.assign(s, { logado: false, uid: '', email: '', nome: '', parceiro: '', codigo: '', casalId: null });
+    Object.assign(s, { logado: false, uid: '', email: '', nome: '', parceiro: '', codigo: '', casalId: null, avatar: null, avatarParceiro: null, posParceiro: null });
     avisar('Você saiu. Os dados continuam neste aparelho.');
   }
 
@@ -106,11 +108,45 @@
 
   // Lê os membros do casal: meu nome e o do parceiro (vazio se ainda não entrou)
   async function carregarMembros() {
-    const { data } = await sb.from('membros').select('user_id,nome');
+    const { data } = await sb.from('membros').select('user_id,nome,avatar');
     const lista = data || [];
     const eu = lista.find(m => m.user_id === s.uid), outro = lista.find(m => m.user_id !== s.uid);
     s.nome = eu ? eu.nome || '' : '';
     s.parceiro = outro ? outro.nome || 'Parceiro(a)' : '';
+    s.avatar = eu ? eu.avatar || null : null;
+    s.avatarParceiro = outro ? outro.avatar || null : null;
+    aoMudar();
+  }
+
+  // Salva meu avatar (objeto pequeno de índices) para o parceiro ver
+  async function definirAvatar(av) {
+    if (!ligada || !s.casalId) return;
+    const { error } = await sb.rpc('definir_avatar', { p_avatar: av });
+    if (error) avisar(erro(error)); else s.avatar = av;
+  }
+
+  /* ---------- Posição do parceiro ---------- */
+
+  let ultimaPos = 0; // quando enviei a última posição (limita a frequência)
+
+  // Envia minha posição e modo (pe/carro). No máximo uma vez a cada 4 s.
+  async function enviarPosicao(lat, lng, modo) {
+    if (!ligada || !s.casalId || !navigator.onLine) return;
+    if (Date.now() - ultimaPos < 4000) return;
+    ultimaPos = Date.now();
+    await sb.rpc('enviar_posicao', { p_lat: lat, p_lng: lng, p_modo: modo });
+  }
+  async function pararPosicao() {
+    if (!ligada || !s.casalId) return;
+    ultimaPos = 0;
+    await sb.rpc('parar_posicao');
+  }
+
+  // Lê a posição mais recente do parceiro (a RLS só devolve linhas do casal)
+  async function carregarPosicao() {
+    const { data } = await sb.from('posicoes').select('user_id,lat,lng,modo,atualizado');
+    const o = (data || []).find(p => p.user_id !== s.uid);
+    s.posParceiro = o ? { lat: o.lat, lng: o.lng, modo: o.modo, t: Date.parse(o.atualizado) } : null;
     aoMudar();
   }
 
@@ -125,6 +161,7 @@
     s.casalId = data.id; s.codigo = data.codigo;
     ligarCanal();
     await carregarMembros();
+    await carregarPosicao();
 
     const remoto = data.estado, local = pegar();
     if (!remoto) { if (local) await enviar(); }
@@ -165,6 +202,16 @@
       .on('postgres_changes',
         { event: '*', schema: 'public', table: 'membros', filter: 'casal_id=eq.' + s.casalId },
         () => carregarMembros())
+      // Parceiro andou (ou parou de compartilhar): atualiza o boneco dele
+      .on('postgres_changes',
+        { event: '*', schema: 'public', table: 'posicoes', filter: 'casal_id=eq.' + s.casalId },
+        p => {
+          const r = p.new && p.new.user_id ? p.new : p.old;
+          if (!r || r.user_id === s.uid) return;
+          s.posParceiro = p.eventType === 'DELETE' ? null
+            : { lat: p.new.lat, lng: p.new.lng, modo: p.new.modo, t: Date.parse(p.new.atualizado) };
+          aoMudar();
+        })
       .subscribe();
   }
   function desligarCanal() { if (canal) { sb.removeChannel(canal); canal = null; } }
@@ -181,7 +228,7 @@
       s.email = sessao && sessao.user ? sessao.user.email : '';
       s.uid = sessao && sessao.user ? sessao.user.id : '';
       if (sessao) setTimeout(() => sincronizar(false), 0); // fora do callback, evita travar o auth
-      else { desligarCanal(); Object.assign(s, { casalId: null, codigo: '', nome: '', parceiro: '' }); }
+      else { desligarCanal(); Object.assign(s, { casalId: null, codigo: '', nome: '', parceiro: '', avatarParceiro: null, posParceiro: null }); }
       aoMudar();
     });
     // Voltou a ter internet ou o app voltou ao primeiro plano: confere a nuvem
@@ -190,7 +237,7 @@
   }
 
   window.Nuvem = {
-    iniciar, criarConta, entrar, criarCasal, entrarCasal, definirNome, sair, empurrar,
+    iniciar, criarConta, entrar, criarCasal, entrarCasal, definirNome, definirAvatar, enviarPosicao, pararPosicao, sair, empurrar,
     info: () => ({ ...s, ligada }),
   };
 })();

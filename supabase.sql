@@ -46,6 +46,12 @@ drop trigger if exists casais_carimbo on public.casais;
 create trigger casais_carimbo before update on public.casais
   for each row execute function public.carimbar();
 
+-- ---------- Permissões de tabela ----------
+-- O RLS filtra linhas, mas antes é preciso liberar a tabela para quem está logado.
+grant usage on schema public to authenticated;
+grant select, update on public.casais  to authenticated;
+grant select         on public.membros to authenticated;
+
 -- ---------- Segurança por linha (RLS) ----------
 
 alter table public.casais  enable row level security;
@@ -163,5 +169,74 @@ begin
   if not exists (select 1 from pg_publication_tables
                  where pubname = 'supabase_realtime' and tablename = 'membros') then
     alter publication supabase_realtime add table public.membros;
+  end if;
+end $$;
+
+-- ---------- Avatar e posição do parceiro ----------
+
+alter table public.membros add column if not exists avatar jsonb;
+
+-- Salva o avatar (objeto pequeno com índices de cor/estilo)
+create or replace function public.definir_avatar(p_avatar jsonb) returns void
+language plpgsql security definer set search_path = public as $$
+begin
+  if auth.uid() is null then raise exception 'Entre com seu e-mail primeiro'; end if;
+  if jsonb_typeof(p_avatar) <> 'object' or pg_column_size(p_avatar) > 1000 then
+    raise exception 'Avatar inválido';
+  end if;
+  update membros set avatar = p_avatar where user_id = auth.uid();
+end $$;
+
+-- Última posição de cada pessoa. Só o casal enxerga, e só quem ligou o compartilhamento grava.
+create table if not exists public.posicoes (
+  user_id    uuid primary key references auth.users(id) on delete cascade,
+  casal_id   uuid not null references public.casais(id) on delete cascade,
+  lat        double precision not null check (lat between -90 and 90),
+  lng        double precision not null check (lng between -180 and 180),
+  modo       text not null default 'pe' check (modo in ('pe','carro')),
+  atualizado timestamptz not null default now()
+);
+-- Para bancos onde a tabela já existia sem a coluna de modo (a pé ou de carro)
+alter table public.posicoes add column if not exists modo text not null default 'pe';
+-- Necessário para o tempo real avisar também quando a linha é apagada
+alter table public.posicoes replica identity full;
+alter table public.posicoes enable row level security;
+grant select on public.posicoes to authenticated;
+
+drop policy if exists posicoes_ler on public.posicoes;
+create policy posicoes_ler on public.posicoes
+  for select to authenticated using (casal_id = public.meu_casal());
+
+-- Grava (ou atualiza) a própria posição
+drop function if exists public.enviar_posicao(double precision, double precision);
+create or replace function public.enviar_posicao(p_lat double precision, p_lng double precision, p_modo text default 'pe') returns void
+language plpgsql security definer set search_path = public as $$
+declare cid uuid := public.meu_casal();
+begin
+  if auth.uid() is null or cid is null then raise exception 'Entre em um casal primeiro'; end if;
+  insert into posicoes (user_id, casal_id, lat, lng, modo, atualizado)
+  values (auth.uid(), cid, p_lat, p_lng, case when p_modo = 'carro' then 'carro' else 'pe' end, now())
+  on conflict (user_id) do update set lat = excluded.lat, lng = excluded.lng, modo = excluded.modo, atualizado = now();
+end $$;
+
+-- Apaga a própria posição (parar de compartilhar)
+create or replace function public.parar_posicao() returns void
+language plpgsql security definer set search_path = public as $$
+begin
+  delete from posicoes where user_id = auth.uid();
+end $$;
+
+revoke all on function public.definir_avatar(jsonb)                    from public, anon;
+revoke all on function public.enviar_posicao(double precision, double precision, text) from public, anon;
+revoke all on function public.parar_posicao()                          from public, anon;
+grant execute on function public.definir_avatar(jsonb)                    to authenticated;
+grant execute on function public.enviar_posicao(double precision, double precision, text) to authenticated;
+grant execute on function public.parar_posicao()                          to authenticated;
+
+do $$
+begin
+  if not exists (select 1 from pg_publication_tables
+                 where pubname = 'supabase_realtime' and tablename = 'posicoes') then
+    alter publication supabase_realtime add table public.posicoes;
   end if;
 end $$;
