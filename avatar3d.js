@@ -6,7 +6,9 @@
  *  - de carro: carro low-poly com as rodas girando;
  *  - o modelo gira para a direção em que a pessoa anda (data-rumo, gravado por avatar.js).
  * Pele, cabelo, camisa e calça seguem as cores da tela "Boneco"; o carro tem cor própria.
- * Boné, óculos, corrente e jaqueta aberta são peças 3D feitas em código, presas aos ossos.
+ * Boné, óculos, corrente, jaqueta, vestido e os estilos de cabelo (longo, coque, moicano, careca) são peças 3D
+ * feitas em código, presas aos ossos. O gênero feminino usa o mesmo modelo com corpo mais estreito.
+ * Também expõe window.Avatar3D.prever(): a prévia 3D giratória da tela "Boneco" (personagem e carro).
  *
  * Como usar: já vem ligado no index.html (<script type="module" src="avatar3d.js">).
  *  Testar: node --check não serve (é módulo); abrir http://localhost:8080/?sim=1 e olhar o mapa.
@@ -17,7 +19,8 @@
  *    modelos/carro.glb (Quaternius, "Car"), ambos CC0 (domínio público) via poly.pizza.
  *  - Funciona offline?  Sim: three.js e os modelos estão no cache do sw.js.
  *  - Quantos contextos WebGL?  Um só, compartilhado: cada marcador recebe uma cópia 2D do quadro.
- *  - Estilo de cabelo?  O modelo é um só: vale a cor. Boné, óculos, corrente e jaqueta valem em 3D.
+ *  - Estilo de cabelo?  Curto é o do modelo; os outros são desenhados em código por cima.
+ *  - Prévia 3D abre outro contexto WebGL só enquanto a tela "Boneco" está visível; some ao sair.
  */
 import * as THREE from 'three';
 import { GLTFLoader } from './vendor/three/GLTFLoader.js';
@@ -25,6 +28,7 @@ import { clone } from './vendor/utils/SkeletonUtils.js';
 
 const TAM = 208;                 // lado do quadro renderizado, em pixels (o CSS mostra em 104px: nítido em tela 2x)
 const FRENTE_CARRO = 1;          // 1 = a frente do carro aponta para +z no arquivo; -1 = para -z
+const ARQUIVOS_CARRO = ['sedan', 'hatchback-sports', 'suv', 'taxi', 'police', 'van']; // mesma ordem de Avatar.OPCOES.modeloCarro
 const ALTURA_PE = 2, COMPRIMENTO_CARRO = 3.6; // tamanho de cada modelo na cena (unidades)
 
 let renderer, camera;
@@ -124,6 +128,36 @@ function acessorios(modelo, cena, av, O) {
     ponte.position.set(0, centro + R * 0.07, R * 0.95); c.add(ponte);
   }
 
+  // Cabelo montado em código (Longo, Coque, Moicano): Curto é o do modelo e Careca não tem nada
+  if (av.cabelo !== 0 && av.cabelo !== 3) {
+    const mh = mat(O.corCabelo[av.corCabelo]);
+    if (av.cabelo !== 4) { // touca de cabelo inclinada para trás (libera a testa)
+      const touca = new THREE.Mesh(new THREE.SphereGeometry(R * 1.1, 24, 14, 0, Math.PI * 2, 0, Math.PI * 0.5), mh);
+      touca.position.set(0, centro + R * 0.05, -R * 0.1); touca.rotation.x = -0.4; c.add(touca);
+    }
+    if (av.cabelo === 1) { // longo: cortina atrás da cabeça e dos ombros
+      const costas = new THREE.Mesh(new THREE.BoxGeometry(R * 2.1, R * 3.2, R * 0.75), mh);
+      costas.position.set(0, centro - R * 1.1, -R * 0.62); c.add(costas);
+    }
+    if (av.cabelo === 2) { // coque no alto
+      const coque = new THREE.Mesh(new THREE.SphereGeometry(R * 0.5, 14, 10), mh);
+      coque.position.set(0, centro + R * 1.15, -R * 0.2); c.add(coque);
+    }
+    if (av.cabelo === 4) { // moicano: crista do meio
+      const crista = new THREE.Mesh(new THREE.BoxGeometry(R * 0.3, R * 0.6, R * 1.9), mh);
+      crista.position.set(0, centro + R * 0.95, -R * 0.1); c.add(crista);
+    }
+  }
+
+  if (av.roupa === 2) { // vestido: saia em A presa ao quadril, na cor da camisa
+    const quadril = osso('Hips');
+    if (quadril) {
+      const saia = new THREE.Mesh(new THREE.CylinderGeometry(R * 1.05, R * 2.0, R * 2.6, 28, 1, true), mat(O.camisa[av.camisa]));
+      saia.material.side = THREE.DoubleSide; saia.position.set(0, -R * 0.7, 0);
+      ancora(quadril).add(saia);
+    }
+  }
+
   const corCorr = window.Avatar.COR_CORRENTE[av.corrente];
   const p = ancora(peito); // origem no osso do peito: y sobe até o pescoço, z sai pela frente do peito
   if (corCorr) { // corrente: arco pendurado no peito (U) + pingente
@@ -149,14 +183,17 @@ async function criar(tipo, av) {
   cena.add(new THREE.HemisphereLight(0xffffff, 0x556070, 2.4));
   const sol = new THREE.DirectionalLight(0xffffff, 2); sol.position.set(3, 6, 4); cena.add(sol);
 
-  const gltf = await carregar(tipo === 'carro' ? 'modelos/carro.glb' : 'modelos/casual.glb');
+  const gltf = await carregar(tipo === 'carro' ? 'modelos/carros/' + ARQUIVOS_CARRO[av.modeloCarro] + '.glb' : 'modelos/casual.glb');
   const modelo = clone(gltf.scene);
   const grupo = new THREE.Group(); // gira para o rumo; o modelo fica dentro, já centrado
   grupo.add(modelo); cena.add(grupo);
   const inst = { cena, grupo, tipo, rumo: Math.PI, rodas: [], mixer: null, acoes: {}, atual: null };
 
   if (tipo === 'carro') {
-    pintar(modelo, { Blue: O.corCarro[av.corCarro] });
+    pintar(modelo, {});
+    // O Car Kit usa uma textura de paleta: a cor escolhida tinge só a carroceria (mistura 55% com branco)
+    const tinta = new THREE.Color('#ffffff').lerp(new THREE.Color(O.corCarro[av.corCarro]), 0.55);
+    modelo.traverse(o => { if (o.isMesh && o.name === 'body') o.material.color.copy(tinta); });
     normalizar(modelo, COMPRIMENTO_CARRO, 'z');
     // Cada roda ganha um pivô no próprio centro, para girar sem "orbitar"
     modelo.traverse(o => {
@@ -173,6 +210,9 @@ async function criar(tipo, av) {
       LightBrown: av.roupa === 1 ? JAQUETA : O.camisa[av.camisa], LightBlue: O.corCalca[av.corCalca],
     });
     normalizarOsso(modelo, ALTURA_PE * 0.9); // ossos vão do pé à cabeça: ~90% da altura visível
+    if (av.genero === 1) modelo.scale.x *= 0.92; // corpo feminino um pouco mais estreito
+    // Só o estilo "Curto" usa o cabelo do modelo; os outros são montados em código
+    if (av.cabelo !== 0) modelo.traverse(o => { if (o.isMesh && o.material.name === 'Hair') o.visible = false; });
     acessorios(modelo, cena, av, O);
     inst.mixer = new THREE.AnimationMixer(modelo);
     for (const nome of ['Idle', 'Walk', 'Run']) {
@@ -233,3 +273,76 @@ function quadro(agora) {
 }
 
 if (renderer) requestAnimationFrame(quadro);
+
+/* ---------- Prévia 3D da tela "Boneco" ---------- */
+
+// Disco de sombra suave sob o modelo (textura radial desenhada em canvas)
+function sombra() {
+  const c = document.createElement('canvas'); c.width = c.height = 64;
+  const g = c.getContext('2d'), grad = g.createRadialGradient(32, 32, 2, 32, 32, 30);
+  grad.addColorStop(0, 'rgba(0,0,0,0.55)'); grad.addColorStop(1, 'rgba(0,0,0,0)');
+  g.fillStyle = grad; g.fillRect(0, 0, 64, 64);
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(3.2, 3.2), new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(c), transparent: true, depthWrite: false }));
+  m.rotation.x = -Math.PI / 2; m.position.y = 0.01;
+  return m;
+}
+
+// Mostra o personagem ou o carro em 3D dentro de "cont"; arrastar gira, parado gira sozinho.
+// "fallback" é chamado se o WebGL falhar (a tela volta para o desenho SVG).
+function prever(cont, av, tipo, fallback) {
+  let r;
+  try { r = new THREE.WebGLRenderer({ alpha: true, antialias: true }); } catch (e) { fallback(); return { atualizar: fallback, parar() {} }; }
+  r.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+  r.toneMapping = THREE.ACESFilmicToneMapping; r.toneMappingExposure = 1.15;
+  cont.replaceChildren(r.domElement); cont.classList.remove('so-svg');
+  const cam = new THREE.PerspectiveCamera(30, 1, 0.1, 60);
+  let inst = null, giro = 0.5, arrastando = false, ultX = 0, ficha = 0, vivo = true, ultimo = performance.now();
+
+  // Monta (ou remonta) o modelo; "ficha" descarta respostas antigas se o usuário clicar rápido
+  async function montar(a, t) {
+    const minha = ++ficha;
+    try {
+      const novo = await criar(t, window.Avatar.limpar(a));
+      if (minha !== ficha || !vivo) return;
+      const contra = new THREE.DirectionalLight(0x9fc4ff, 1.6); contra.position.set(-4, 3, -5); novo.cena.add(contra);
+      novo.cena.add(sombra());
+      if (novo.mixer && novo.acoes.Idle) animar(novo, 'Idle');
+      inst = novo;
+    } catch (e) { if (vivo) fallback(); }
+  }
+
+  const baixar = ev => { arrastando = true; ultX = ev.clientX; cont.setPointerCapture(ev.pointerId); };
+  const mexer = ev => { if (arrastando) { giro += (ev.clientX - ultX) * 0.012; ultX = ev.clientX; } };
+  const soltar = () => { arrastando = false; };
+  cont.addEventListener('pointerdown', baixar); cont.addEventListener('pointermove', mexer);
+  cont.addEventListener('pointerup', soltar); cont.addEventListener('pointercancel', soltar);
+
+  function parar() {
+    if (!vivo) return; vivo = false;
+    cont.removeEventListener('pointerdown', baixar); cont.removeEventListener('pointermove', mexer);
+    cont.removeEventListener('pointerup', soltar); cont.removeEventListener('pointercancel', soltar);
+    r.dispose(); r.forceContextLoss();
+  }
+
+  function loop(agora) {
+    if (!vivo) return;
+    if (!cont.isConnected) { parar(); return; }
+    requestAnimationFrame(loop);
+    const dt = Math.min(0.1, (agora - ultimo) / 1000); ultimo = agora;
+    if (document.hidden || cont.offsetParent === null || !inst) return; // tela fechada ou carregando
+    const w = cont.clientWidth, h = cont.clientHeight;
+    if (r.domElement.width !== Math.round(w * r.getPixelRatio()) || r.domElement.height !== Math.round(h * r.getPixelRatio())) {
+      r.setSize(w, h, false); cam.aspect = w / h; cam.updateProjectionMatrix();
+    }
+    if (!arrastando) giro += dt * 0.6;
+    inst.grupo.rotation.y = giro;
+    if (inst.mixer) inst.mixer.update(dt);
+    const k = inst.tipo === 'carro' ? { y: 2.2, z: 6.0, alvoY: 0.6 } : { y: 1.5, z: 4.7, alvoY: 0.9 };
+    cam.position.set(0, k.y, k.z); cam.lookAt(0, k.alvoY, 0);
+    r.render(inst.cena, cam);
+  }
+  montar(av, tipo); requestAnimationFrame(loop);
+  return { atualizar: montar, parar };
+}
+
+window.Avatar3D = { disponivel: () => !!renderer, prever };

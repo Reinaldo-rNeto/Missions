@@ -2,7 +2,7 @@
  * Missões Secundárias — bonequinho (avatar) personalizável.
  *
  * O que faz: desenha o boneco em SVG a partir de um objeto pequeno de índices
- * ({ pele, cabelo, corCabelo, camisa, acessorio, roupa, corrente, corCarro, corCalca }), troca para um carrinho quando a
+ * ({ genero, pele, cabelo, corCabelo, camisa, acessorio, roupa, corrente, corCarro, corCalca }), troca para um carrinho quando a
  * pessoa está de carro, cria o ícone do mapa e move o marcador suavemente.
  *
  * Como usar: carregar antes do app.js (<script src="avatar.js">). Checar: node --check avatar.js
@@ -12,7 +12,7 @@
  *  - Dá para injetar HTML pelo avatar?  Não: só índices numéricos entram, validados em limpar().
  *  - Usa imagem externa?  Não, tudo é SVG desenhado aqui.
  *
- * Interface pública (window.Avatar): OPCOES, padrao, limpar, svg, icone, mover.
+ * Interface pública (window.Avatar): OPCOES, padrao, limpar, svg, mini, icone, nomear, mover.
  */
 'use strict';
 
@@ -23,19 +23,23 @@
   const CAMISA = ['#ff3d9a', '#ff9a3d', '#8a3dff', '#3dd5ff', '#46d37c', '#f2f2f2'];
   const ESTILOS = ['Curto', 'Longo', 'Coque', 'Careca', 'Moicano'];
   const ACESSORIOS = ['Nenhum', 'Óculos', 'Boné', 'Óculos escuros'];
-  const ROUPAS = ['Camiseta', 'Jaqueta'];
+  const GENEROS = ['Masculino', 'Feminino'];
+  const ROUPAS = ['Camiseta', 'Jaqueta', 'Vestido'];
   const CORRENTES = ['Nenhuma', 'Prata', 'Dourada'];
   const COR_CORRENTE = [null, '#d8dde6', '#ffc933'];       // cor usada no SVG e no 3D
   const CARRO = ['#ff3d9a', '#ff9a3d', '#8a3dff', '#3dd5ff', '#46d37c', '#f2f2f2', '#e63946', '#222222'];
   const CALCA = ['#2a2350', '#1f3a6b', '#222222', '#5c4a32', '#6b6f78'];
 
+  // Modelos 3D de carro (Kenney Car Kit, CC0): o nome aqui é o do menu; o arquivo fica em avatar3d.js
+  const MODELOS_CARRO = ['Sedan', 'Esportivo', 'SUV', 'Táxi', 'Polícia', 'Van'];
+
   const OPCOES = {
-    pele: PELE, corCabelo: COR_CABELO, camisa: CAMISA,
+    genero: GENEROS, pele: PELE, corCabelo: COR_CABELO, camisa: CAMISA,
     cabelo: ESTILOS, acessorio: ACESSORIOS,
-    roupa: ROUPAS, corrente: CORRENTES, corCarro: CARRO, corCalca: CALCA,
+    roupa: ROUPAS, corrente: CORRENTES, corCarro: CARRO, corCalca: CALCA, modeloCarro: MODELOS_CARRO,
   };
 
-  const padrao = () => ({ pele: 1, cabelo: 0, corCabelo: 0, camisa: 0, acessorio: 0, roupa: 0, corrente: 0, corCarro: 0, corCalca: 0 });
+  const padrao = () => ({ genero: 0, pele: 1, cabelo: 0, corCabelo: 0, camisa: 0, acessorio: 0, roupa: 0, corrente: 0, corCarro: 0, corCalca: 0, modeloCarro: 0 });
 
   // Garante índices inteiros dentro da faixa: qualquer lixo vira o valor padrão
   function limpar(av) {
@@ -74,33 +78,45 @@
       '<rect class="braco d" x="28" y="26" width="5" height="12" rx="2.5" fill="#2b2f3a"/>';
   }
 
+  // Vestido: saia em A na cor da camisa, cobrindo o quadril (pernas aparecem embaixo)
+  function vestido(a) {
+    return a.roupa === 2 ? '<path d="M12 24h16l5 21H7z" fill="' + CAMISA[a.camisa] + '"/><path d="M12 34h16" stroke="rgba(0,0,0,.18)" stroke-width="1.2"/>' : '';
+  }
+
+  // Detalhes do rosto feminino: cílios e batom
+  function rostoF(a) {
+    return a.genero === 1 ? '<path d="M15 13.6l-1.3-1.1M25 13.6l1.3-1.1" stroke="#222" stroke-width=".9" stroke-linecap="round"/><path d="M18.4 19q1.6 1.3 3.2 0" fill="none" stroke="#d6336c" stroke-width="1.1" stroke-linecap="round"/>' : '';
+  }
+
   // Corrente no pescoço (nada se for "Nenhuma")
   function corrente(a) {
     const c = COR_CORRENTE[a.corrente];
     return c ? '<path d="M15.5 24c1 4 8 4 9 0" fill="none" stroke="' + c + '" stroke-width="1.3" stroke-linecap="round"/><circle cx="20" cy="27.6" r="1.3" fill="' + c + '"/>' : '';
   }
 
-  // Boneco inteiro a pé. Pernas e braços têm classes para o CSS balançar enquanto anda.
-  function bonecoPe(a) {
+  // Boneco a pé. "vb" recorta o desenho (usado nos ícones do menu); sem ele mostra o corpo inteiro.
+  // Pernas e braços têm classes para o CSS balançar enquanto anda.
+  function bonecoPe(a, vb, w, h) {
     const pele = PELE[a.pele], cor = COR_CABELO[a.corCabelo], cam = CAMISA[a.camisa];
-    return '<svg viewBox="0 0 40 62" width="34" height="52" aria-hidden="true">' +
+    const f = a.genero === 1, tx = f ? 12 : 11, tw = f ? 16 : 18; // tronco mais estreito no feminino
+    return '<svg viewBox="' + (vb || '0 0 40 62') + '" width="' + (w || 34) + '" height="' + (h || 52) + '" aria-hidden="true">' +
       (a.cabelo === 1 ? cabelo(a, cor) : '') +
       '<rect class="perna e" x="14" y="40" width="5" height="18" rx="2.5" fill="' + CALCA[a.corCalca] + '"/>' +
       '<rect class="perna d" x="21" y="40" width="5" height="18" rx="2.5" fill="' + CALCA[a.corCalca] + '"/>' +
       '<rect class="braco e" x="7" y="26" width="5" height="15" rx="2.5" fill="' + pele + '"/>' +
       '<rect class="braco d" x="28" y="26" width="5" height="15" rx="2.5" fill="' + pele + '"/>' +
-      '<rect x="11" y="24" width="18" height="19" rx="5" fill="' + cam + '"/>' +
-      jaqueta(a) + corrente(a) +
+      '<rect x="' + tx + '" y="24" width="' + tw + '" height="19" rx="5" fill="' + cam + '"/>' +
+      jaqueta(a) + vestido(a) + corrente(a) +
       '<circle cx="20" cy="14" r="9" fill="' + pele + '"/>' +
       (a.cabelo === 1 ? '' : cabelo(a, cor)) +
       '<circle cx="17" cy="14.5" r="1" fill="#222"/><circle cx="23" cy="14.5" r="1" fill="#222"/>' +
-      acessorio(a) + '</svg>';
+      rostoF(a) + acessorio(a) + '</svg>';
   }
 
   // Carrinho com a cabeça do boneco na janela
-  function carro(a) {
+  function carro(a, vb, w, h) {
     const pele = PELE[a.pele], cor = COR_CABELO[a.corCabelo], cam = CARRO[a.corCarro];
-    return '<svg viewBox="0 0 72 44" width="68" height="42" aria-hidden="true">' +
+    return '<svg viewBox="' + (vb || '0 0 72 44') + '" width="' + (w || 68) + '" height="' + (h || 42) + '" aria-hidden="true">' +
       '<path d="M6 30c0-5 2-8 6-9l8-9c1-1 3-2 5-2h20c2 0 4 1 5 2l8 9c4 1 6 4 6 9v3H6z" fill="' + cam + '" stroke="#1a0626" stroke-width="1.5"/>' +
       '<path d="M22 14h12v8H17zM38 14h8l7 8H38z" fill="#bfe9ff" stroke="#1a0626" stroke-width="1"/>' +
       '<g transform="translate(23 9) scale(.5)"><circle cx="20" cy="14" r="9" fill="' + pele + '"/>' + cabelo(a, cor) + acessorio(a) + '</g>' +
@@ -110,6 +126,17 @@
   }
 
   const svg = (av, modo) => (modo === 'carro' ? carro : bonecoPe)(limpar(av));
+
+  // Ícone do menu de personalização: o mesmo boneco do mapa, recortado na parte que a opção muda
+  const RECORTE = { cabelo: '8 0 24 28', corCabelo: '8 0 24 28', acessorio: '8 0 24 28', pele: '8 0 24 28',
+    camisa: '4 22 32 24', roupa: '4 22 32 24', corrente: '4 22 32 24', calca: '8 38 24 24', corCalca: '8 38 24 24',
+    genero: '0 0 40 62' };
+  function mini(av, parte, tam) {
+    const a = limpar(av), t = tam || 40;
+    if (parte === 'corCarro' || parte === 'modeloCarro') return carro(a, '0 4 72 40', t, t * 0.56);
+    const vb = RECORTE[parte] || RECORTE.genero, [, , vw, vh] = vb.split(' ').map(Number);
+    return bonecoPe(a, vb, t, t * vh / vw);
+  }
 
   // Ícone do Leaflet: boneco ou carro, com etiqueta de nome e classe do modo (anima andando)
   function icone(av, modo, nome, parceiro) {
@@ -155,5 +182,5 @@
     animacoes.set(marker, requestAnimationFrame(passo));
   }
 
-  window.Avatar = { OPCOES, COR_CORRENTE, padrao, limpar, svg, icone, nomear, mover };
+  window.Avatar = { OPCOES, COR_CORRENTE, padrao, limpar, svg, mini, icone, nomear, mover };
 })();

@@ -61,8 +61,11 @@ if (state) { if (!state.desde) state.desde = Date.now(); if (typeof state.feitas
 
 const map = L.map('map', { zoomControl: false, attributionControl: true })
   .setView(state ? [state.missions[0]?.lat ?? CENTRO_PADRAO[0], state.missions[0]?.lng ?? CENTRO_PADRAO[1]] : CENTRO_PADRAO, 15);
+// Mapa OpenStreetMap em tiles 512px (pede um nível de zoom a mais): texto e ruas nítidos em tela de alta densidade,
+// sem o borrão do tile de 256px esticado. Não usa chave de API.
 L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
-  maxZoom: 19, attribution: '&copy; OpenStreetMap',
+  tileSize: 512, zoomOffset: -1, maxNativeZoom: 18, maxZoom: 19,
+  attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>',
 }).addTo(map);
 
 let meMarker = null;     // meu boneco no mapa
@@ -402,23 +405,48 @@ function sincronizarAvatar() {
   } else if (!i.avatar && avatarPersonalizado) Nuvem.definirAvatar(meuAvatar);
 }
 
-// Tela de personalização: prévia grande + uma fileira de opções por parte
+// Tela de personalização: prévia 3D (ou SVG se não houver WebGL) + uma fileira de opções por parte
+let previa3d = null; // controle da prévia 3D aberta (avatar3d.js); fechado ao sair da tela
 function renderAvatar() {
+  if (previa3d) { previa3d.parar(); previa3d = null; }
   const box = $('avatarBody'); box.replaceChildren();
+  let tipo = 'pe'; // o que a prévia mostra: personagem ou carro
   const previa = el('div', 'avatar-previa');
-  const mostrar = () => { previa.innerHTML = Avatar.svg(meuAvatar, 'pe') + Avatar.svg(meuAvatar, 'carro'); }; // SVG gerado por Avatar (só índices validados)
-  mostrar(); box.appendChild(previa);
-  const partes = [['pele', 'Pele'], ['cabelo', 'Cabelo'], ['corCabelo', 'Cor do cabelo'], ['camisa', 'Camisa'], ['roupa', 'Roupa'], ['corCalca', 'Calça'], ['acessorio', 'Acessório'], ['corrente', 'Corrente'], ['corCarro', 'Cor do carro']];
+  const palco = el('div', 'avatar-palco');
+  const abas = el('div', 'avatar-abas');
+  const abaPe = el('button', 'aba on', 'Personagem'), abaCarro = el('button', 'aba', 'Carro');
+  [abaPe, abaCarro].forEach(b => { b.type = 'button'; });
+  abas.append(abaPe, abaCarro); previa.append(palco, abas); box.appendChild(previa);
+  // SVG gerado por Avatar (só índices validados): usado quando a prévia 3D não está disponível
+  const svgPrevia = () => { palco.innerHTML = Avatar.svg(meuAvatar, tipo); palco.classList.add('so-svg'); };
+  const mostrar = () => {
+    if (window.Avatar3D && Avatar3D.disponivel()) {
+      if (!previa3d) previa3d = Avatar3D.prever(palco, meuAvatar, tipo, svgPrevia);
+      else previa3d.atualizar(meuAvatar, tipo);
+    } else svgPrevia();
+  };
+  abaPe.onclick = () => { tipo = 'pe'; abaPe.classList.add('on'); abaCarro.classList.remove('on'); mostrar(); };
+  abaCarro.onclick = () => { tipo = 'carro'; abaCarro.classList.add('on'); abaPe.classList.remove('on'); mostrar(); };
+  mostrar();
+  const partes = [['genero', 'Gênero'], ['pele', 'Pele'], ['cabelo', 'Cabelo'], ['corCabelo', 'Cor do cabelo'], ['camisa', 'Camisa'], ['roupa', 'Roupa'], ['corCalca', 'Calça'], ['acessorio', 'Acessório'], ['corrente', 'Corrente'], ['modeloCarro', 'Modelo do carro'], ['corCarro', 'Cor do carro']];
   partes.forEach(([chave, rotulo]) => {
     const linha = el('div', 'opcoes'); linha.appendChild(el('small', '', rotulo));
     const fila = el('div', 'fila');
     Avatar.OPCOES[chave].forEach((v, idx) => {
       const b = el('button', 'opcao' + (meuAvatar[chave] === idx ? ' on' : ''));
-      b.type = 'button'; b.setAttribute('aria-label', rotulo + ' ' + (idx + 1));
-      if (v.startsWith('#')) b.style.background = v; else b.textContent = v;
+      b.type = 'button'; b.setAttribute('aria-label', rotulo + ': ' + (v.startsWith('#') ? idx + 1 : v));
+      // Ícone = o próprio boneco do mapa já com essa opção aplicada (SVG de índices validados)
+      b.innerHTML = Avatar.mini({ ...meuAvatar, [chave]: idx }, chave, 44);
+      if (!v.startsWith('#')) b.appendChild(el('span', 'opcao-nome', v));
       b.onclick = () => {
-        meuAvatar = { ...meuAvatar, [chave]: idx }; mostrar();
-        fila.querySelectorAll('.opcao').forEach((x, j) => x.classList.toggle('on', j === idx));
+        meuAvatar = { ...meuAvatar, [chave]: idx };
+        // Trocar o gênero já sugere o cabelo típico (o usuário ainda pode mudar depois)
+        if (chave === 'genero') {
+          if (idx === 1 && meuAvatar.cabelo === 0) meuAvatar.cabelo = 1;
+          if (idx === 0 && meuAvatar.cabelo === 1) meuAvatar.cabelo = 0;
+          if (idx === 0 && meuAvatar.roupa === 2) meuAvatar.roupa = 0;
+        }
+        mostrar(); renderAvatarOpcoes(box);
       };
       fila.appendChild(b);
     });
@@ -427,6 +455,20 @@ function renderAvatar() {
   const ok = el('button', 'primary', 'Salvar boneco'); ok.type = 'button';
   ok.onclick = () => { salvarAvatar(meuAvatar); closeSheet(); toast('Boneco salvo'); };
   box.appendChild(ok);
+}
+
+// Atualiza só o destaque e os ícones das opções (sem recriar a prévia 3D)
+function renderAvatarOpcoes(box) {
+  const chaves = ['genero', 'pele', 'cabelo', 'corCabelo', 'camisa', 'roupa', 'corCalca', 'acessorio', 'corrente', 'modeloCarro', 'corCarro'];
+  box.querySelectorAll('.opcoes').forEach((linha, i) => {
+    const chave = chaves[i];
+    linha.querySelectorAll('.opcao').forEach((b, idx) => {
+      b.classList.toggle('on', meuAvatar[chave] === idx);
+      const nome = b.querySelector('.opcao-nome');
+      b.innerHTML = Avatar.mini({ ...meuAvatar, [chave]: idx }, chave, 44);
+      if (nome) b.appendChild(nome);
+    });
+  });
 }
 
 /* ---------- Andar pelo mapa: a pé ou de carro ---------- */
@@ -594,7 +636,7 @@ const SIM = new URLSearchParams(location.search).has('sim');
 function iniciarSim() {
   const base = state && state.missions[0] ? [state.missions[0].lat, state.missions[0].lng] : CENTRO_PADRAO;
   let i = 0, eu = [...base];
-  const parceiro = { nome: 'Giulia', avatar: { pele: 2, cabelo: 1, corCabelo: 1, camisa: 2, acessorio: 0, roupa: 0, corrente: 1, corCarro: 2, corCalca: 1 }, lat: base[0] + 0.006, lng: base[1] + 0.008, modo: 'pe', t: Date.now() };
+  const parceiro = { nome: 'Giulia', avatar: { genero: 1, pele: 2, cabelo: 1, corCabelo: 1, camisa: 2, acessorio: 0, roupa: 0, corrente: 1, corCarro: 2, corCalca: 1 }, lat: base[0] + 0.006, lng: base[1] + 0.008, modo: 'pe', t: Date.now() };
   parceiroSim = parceiro;
   map.setView(base, 15);
   setInterval(() => {
