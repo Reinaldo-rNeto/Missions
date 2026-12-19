@@ -302,7 +302,7 @@ function renderCloud() {
     box.append(el('p', 'place-info', 'Sincronização desligada: falta o arquivo config.js. O app segue só neste aparelho.'));
   } else if (!i.logado) {
     box.append(
-      el('p', 'place-info', 'Entre ou crie sua conta para sincronizar com o outro celular.'),
+      el('p', 'place-info', 'Seu progresso só está neste aparelho: se desinstalar o app, ele se perde. Entre ou crie sua conta para salvar na nuvem e sincronizar com o outro celular.'),
       campo('cEmail', 'E-mail', { type: 'email', autocomplete: 'email', placeholder: 'voce@email.com' }),
       campo('cSenha', 'Senha (mínimo 8 caracteres)', { type: 'password', autocomplete: 'current-password' }),
       botao('Entrar', () => Nuvem.entrar($('cEmail').value, $('cSenha').value), true),
@@ -313,7 +313,7 @@ function renderCloud() {
     const guardado = localStorage.getItem('ms.nome') || '';
     const nomeAtual = () => { const n = $('cNome').value.trim(); localStorage.setItem('ms.nome', n); return n; };
     box.append(
-      el('p', 'place-info', 'Logado como ' + i.email + '. Diga seu nome e crie um casal ou entre com o código da outra pessoa.'),
+      el('p', 'place-info', 'Logado como ' + i.email + '. Falta criar o casal (ou entrar com o código) para o progresso ficar salvo na nuvem.'),
       campo('cNome', 'Seu nome', { maxLength: 30, value: guardado, placeholder: 'Como você quer aparecer' }),
       botao('Criar casal', () => Nuvem.criarCasal(nomeAtual()), true),
       campo('cCodigo', 'Código do casal', { maxLength: 8, placeholder: 'ABCD2345', autocapitalize: 'characters' }),
@@ -324,6 +324,7 @@ function renderCloud() {
     box.append(
       el('p', 'place-info', 'Você: ' + (i.nome || i.email) + '  |  Parceiro(a): ' + (i.parceiro || 'aguardando entrar')),
       el('p', 'place-info', 'Código do casal: ' + i.codigo),
+      el('p', 'place-info', 'Progresso salvo na nuvem' + (i.salvoEm ? ' às ' + new Date(i.salvoEm).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }) : '') + '. Ao reinstalar, é só entrar na mesma conta.'),
       blocoNivelCasal(),
       campo('cNome', 'Seu nome', { maxLength: 30, value: i.nome }),
       botao('Salvar nome', () => Nuvem.definirNome($('cNome').value.trim())),
@@ -664,16 +665,23 @@ function iniciarSim() {
   }, 1000);
 }
 
+// Marca o botão "Casal" com "!" enquanto o progresso não está salvo na nuvem (sem login ou sem casal)
+function marcarProtecao() {
+  const i = Nuvem.info();
+  $('btnCloud').classList.toggle('alerta', i.ligada && !i.codigo);
+}
+
 // Recebe da nuvem um estado mais novo: troca o local e redesenha tudo
 Nuvem.iniciar({
   pegar: () => state,
   aplicar: est => { state = est; saveRaw(); renderAll(); },
-  aoMudar: () => { if (!$('viewCloud').hidden) renderCloud(); sincronizarAvatar(); renderParceiro(); },
+  aoMudar: () => { marcarProtecao(); if (!$('viewCloud').hidden) renderCloud(); sincronizarAvatar(); renderParceiro(); },
 });
 
 /* ---------- Início ---------- */
 
 if (state) renderAll();
+marcarProtecao();
 locate(true);
 vigiarGps();
 if (SIM) setTimeout(iniciarSim, 500);

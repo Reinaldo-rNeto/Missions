@@ -221,3 +221,7 @@ select option { color: #000; }
 .rota-fluxo { animation: fluxo 0.8s linear infinite; }
 @keyframes fluxo { to { stroke-dashoffset: -18; } }
 @media (prefers-reduced-motion: reduce) { .rota-fluxo { animation: none; } }
+
+/* Botão Casal com "!": progresso ainda não está salvo na nuvem */
+nav.bar button.alerta { position: relative; }
+nav.bar button.alerta::after { content: '!'; position: absolute; top: 4px; right: 18%; min-width: 16px; height: 16px; border-radius: 8px; background: var(--orange); color: #000; font-size: 11px; font-weight: 800; line-height: 16px; text-align: center; }
