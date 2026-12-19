@@ -1,0 +1,195 @@
+/*
+ * Missões Secundárias — sincronização na nuvem (Supabase).
+ *
+ * O que faz: login por e-mail (link ou código), cria/entra em um "casal" com código
+ * curto e mantém o estado do jogo igual nos dois celulares, em tempo real.
+ * O localStorage continua sendo a base: sem internet ou sem login o app funciona igual.
+ *
+ * Como usar:
+ *   1. Rodar supabase.sql no SQL Editor do Supabase (uma vez).
+ *   2. Copiar config.example.js para config.js e preencher URL e chave publishable.
+ *   3. python -m http.server 8080  ->  http://localhost:8080  ->  botão "Casal".
+ *   Checar sintaxe: node --check nuvem.js
+ *
+ * Perguntas rápidas:
+ *  - Que chave usa?  Só a publishable (pública por desenho). Nunca a secret/service_role.
+ *  - Quem protege os dados?  O RLS do banco: só membros do casal leem e gravam.
+ *  - E se os dois editarem offline?  Vale o estado com "t" (carimbo de tempo) mais novo.
+ *  - Quem entra com o código?  Adota o estado do casal; o dele local é substituído.
+ *
+ * Interface pública (window.Nuvem): iniciar, info, enviarLink, confirmarCodigo,
+ * criarCasal(nome), entrarCasal(codigo, nome),
+ * definirNome, sair, empurrar.
+ */
+'use strict';
+
+(function () {
+  const cfg = window.CONFIG || {};
+  const lib = window.supabase;
+  // Sem config.js ou sem a lib, a nuvem fica desligada e o app segue 100% local
+  const ligada = !!(cfg.SUPABASE_URL && cfg.SUPABASE_ANON_KEY && lib && lib.createClient);
+  const sb = ligada ? lib.createClient(cfg.SUPABASE_URL, cfg.SUPABASE_ANON_KEY, {
+    auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true },
+  }) : null;
+
+  // Ganchos do app: pegar() devolve o estado local, aplicar(est) troca o estado e redesenha
+  let pegar = () => null, aplicar = () => {}, aoMudar = () => {};
+
+  // Situação atual, lida pela interface
+  const s = { logado: false, uid: '', email: '', nome: '', parceiro: '', codigo: '', casalId: null, msg: '', ocupado: false };
+  let canal = null;        // canal de tempo real
+  let ultimoEnvio = 0;     // carimbo "t" do último estado que EU enviei (para ignorar o eco)
+  let timer = null;        // espera curta para juntar várias mudanças em um envio
+
+  function avisar(msg) { s.msg = msg || ''; aoMudar(); }
+  const erro = e => (e && e.message) ? e.message : 'Erro de conexão';
+
+  /* ---------- Login ---------- */
+
+  // Manda o e-mail com link (e código, se o modelo do e-mail tiver {{ .Token }})
+  async function enviarLink(email) {
+    if (!ligada) return avisar('Nuvem desligada: falta config.js');
+    s.ocupado = true; avisar('Enviando e-mail...');
+    const { error } = await sb.auth.signInWithOtp({
+      email: email.trim(),
+      options: { emailRedirectTo: location.origin + location.pathname },
+    });
+    s.ocupado = false;
+    avisar(error ? erro(error) : 'E-mail enviado. Abra o link ou digite o código.');
+  }
+
+  // Alternativa ao link: digitar o código de 6 dígitos que chegou no e-mail
+  async function confirmarCodigo(email, token) {
+    if (!ligada) return;
+    s.ocupado = true; avisar('Confirmando...');
+    const { error } = await sb.auth.verifyOtp({ email: email.trim(), token: token.trim(), type: 'email' });
+    s.ocupado = false;
+    if (error) avisar(erro(error));
+    // Em caso de sucesso, onAuthStateChange cuida do resto
+  }
+
+  async function sair() {
+    if (!ligada) return;
+    desligarCanal();
+    await sb.auth.signOut();
+    Object.assign(s, { logado: false, uid: '', email: '', nome: '', parceiro: '', codigo: '', casalId: null });
+    avisar('Você saiu. Os dados continuam neste aparelho.');
+  }
+
+  /* ---------- Casal ---------- */
+
+  async function criarCasal(nome) {
+    s.ocupado = true; avisar('Criando casal...');
+    const { error } = await sb.rpc('criar_casal', { p_nome: nome });
+    s.ocupado = false;
+    if (error) return avisar(erro(error));
+    await sincronizar(false); // o estado local sobe para a nuvem
+    avisar('Casal criado. Passe o código para a outra pessoa.');
+  }
+
+  async function entrarCasal(codigo, nome) {
+    s.ocupado = true; avisar('Entrando no casal...');
+    const { error } = await sb.rpc('entrar_casal', { p_codigo: codigo, p_nome: nome });
+    s.ocupado = false;
+    if (error) return avisar(erro(error));
+    await sincronizar(true); // quem entra adota o estado que já existe no casal
+    avisar('Você entrou no casal.');
+  }
+
+  // Troca o próprio nome já dentro do casal
+  async function definirNome(nome) {
+    const { error } = await sb.rpc('definir_nome', { p_nome: nome });
+    if (error) return avisar(erro(error));
+    await carregarMembros(); avisar('Nome salvo.');
+  }
+
+  // Lê os membros do casal: meu nome e o do parceiro (vazio se ainda não entrou)
+  async function carregarMembros() {
+    const { data } = await sb.from('membros').select('user_id,nome');
+    const lista = data || [];
+    const eu = lista.find(m => m.user_id === s.uid), outro = lista.find(m => m.user_id !== s.uid);
+    s.nome = eu ? eu.nome || '' : '';
+    s.parceiro = outro ? outro.nome || 'Parceiro(a)' : '';
+    aoMudar();
+  }
+
+  /* ---------- Sincronização ---------- */
+
+  // Lê o casal na nuvem e decide quem manda: o estado mais novo ganha
+  async function sincronizar(adotarRemoto) {
+    if (!ligada || !s.logado) return;
+    const { data, error } = await sb.from('casais').select('id,codigo,estado').maybeSingle();
+    if (error) return avisar(erro(error));
+    if (!data) { s.casalId = null; s.codigo = ''; return avisar(''); }
+    s.casalId = data.id; s.codigo = data.codigo;
+    ligarCanal();
+    await carregarMembros();
+
+    const remoto = data.estado, local = pegar();
+    if (!remoto) { if (local) await enviar(); }
+    else if (adotarRemoto || !local || (remoto.t || 0) > (local.t || 0)) aplicar(remoto);
+    else if ((local.t || 0) > (remoto.t || 0)) await enviar();
+    avisar('');
+  }
+
+  // Sobe o estado local (usado após cada mudança, com pequena espera)
+  function empurrar() {
+    if (!ligada || !s.casalId) return;
+    clearTimeout(timer);
+    timer = setTimeout(enviar, 600);
+  }
+
+  async function enviar() {
+    const local = pegar();
+    if (!local || !s.casalId || !navigator.onLine) return;
+    ultimoEnvio = local.t || 0;
+    const { error } = await sb.from('casais').update({ estado: local }).eq('id', s.casalId);
+    if (error) avisar('Não sincronizou: ' + erro(error));
+  }
+
+  /* ---------- Tempo real ---------- */
+
+  function ligarCanal() {
+    if (canal) return;
+    canal = sb.channel('casal-' + s.casalId)
+      .on('postgres_changes',
+        { event: 'UPDATE', schema: 'public', table: 'casais', filter: 'id=eq.' + s.casalId },
+        p => {
+          const novo = p.new && p.new.estado;
+          if (!novo || novo.t === ultimoEnvio) return;       // eco do meu próprio envio
+          const local = pegar();
+          if (!local || (novo.t || 0) > (local.t || 0)) aplicar(novo);
+        })
+      // Parceiro entrou ou mudou o nome: atualiza a tela
+      .on('postgres_changes',
+        { event: '*', schema: 'public', table: 'membros', filter: 'casal_id=eq.' + s.casalId },
+        () => carregarMembros())
+      .subscribe();
+  }
+  function desligarCanal() { if (canal) { sb.removeChannel(canal); canal = null; } }
+
+  /* ---------- Início ---------- */
+
+  function iniciar(ganchos) {
+    pegar = ganchos.pegar; aplicar = ganchos.aplicar; aoMudar = ganchos.aoMudar || aoMudar;
+    if (!ligada) return;
+
+    // Reage a login, logout e renovação de sessão (inclui o retorno do link do e-mail)
+    sb.auth.onAuthStateChange((evento, sessao) => {
+      s.logado = !!sessao;
+      s.email = sessao && sessao.user ? sessao.user.email : '';
+      s.uid = sessao && sessao.user ? sessao.user.id : '';
+      if (sessao) setTimeout(() => sincronizar(false), 0); // fora do callback, evita travar o auth
+      else { desligarCanal(); Object.assign(s, { casalId: null, codigo: '', nome: '', parceiro: '' }); }
+      aoMudar();
+    });
+    // Voltou a ter internet ou o app voltou ao primeiro plano: confere a nuvem
+    window.addEventListener('online', () => sincronizar(false));
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) sincronizar(false); });
+  }
+
+  window.Nuvem = {
+    iniciar, enviarLink, confirmarCodigo, criarCasal, entrarCasal, definirNome, sair, empurrar,
+    info: () => ({ ...s, ligada }),
+  };
+})();
