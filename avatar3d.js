@@ -22,7 +22,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from './vendor/three/GLTFLoader.js';
 import { clone } from './vendor/utils/SkeletonUtils.js';
 
-const TAM = 168;                 // lado do quadro renderizado, em pixels (o CSS mostra em 84px: nítido em tela 2x)
+const TAM = 208;                 // lado do quadro renderizado, em pixels (o CSS mostra em 104px: nítido em tela 2x)
 const FRENTE_CARRO = 1;          // 1 = a frente do carro aponta para +z no arquivo; -1 = para -z
 const ALTURA_PE = 2, COMPRIMENTO_CARRO = 3.6; // tamanho de cada modelo na cena (unidades)
 
