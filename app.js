@@ -445,7 +445,7 @@ function renderAvatar() {
           if (idx === 1 && meuAvatar.cabelo === 0) meuAvatar.cabelo = 1;
           if (!VALE[0].cabelo(meuAvatar.cabelo) && idx === 0) meuAvatar.cabelo = 0;
           if (idx === 0 && meuAvatar.roupa === 2) meuAvatar.roupa = 0;
-          if (idx === 0) meuAvatar.pronto = 0; // prontos existem só no feminino
+          meuAvatar.pronto = 0; // cada gênero tem a sua lista de prontos: trocar de gênero volta para Personalizado
         }
         mostrar(); renderAvatarOpcoes(box);
       };
@@ -462,8 +462,8 @@ function renderAvatar() {
 // Separa as opções por gênero: o que não vale para o gênero escolhido some do menu.
 // VALE[genero] diz quais cabelos/roupas existem; linhas inteiras são escondidas em LINHAS_PRONTO quando há personagem pronto.
 const VALE = [
-  { cabelo: i => [0, 3, 4].includes(i), roupa: i => i !== 2 },   // masculino: curto, careca, moicano; sem vestido
-  { cabelo: i => [0, 1, 2, 3].includes(i), roupa: () => true },  // feminino: curto, longo, coque, careca
+  { cabelo: i => [0, 3, 4].includes(i), roupa: i => i !== 2, pronto: i => i === 0 || i >= 10 },  // masculino: curto, careca, moicano; sem vestido; prontos 10-18
+  { cabelo: i => [0, 1, 2, 3].includes(i), roupa: () => true, pronto: i => i < 10 },             // feminino: curto, longo, coque, careca; prontos 1-9
 ];
 const LINHAS_PRONTO = ['pele', 'cabelo', 'corCabelo', 'camisa', 'roupa', 'corCalca', 'acessorio', 'corrente']; // personagem pronto já vem vestido
 
@@ -480,9 +480,8 @@ function renderAvatarOpcoes(box) {
       const regra = VALE[meuAvatar.genero] && VALE[meuAvatar.genero][chave];
       b.style.display = regra && !regra(idx) ? 'none' : '';
     });
-    const so_f = chave === 'pronto' && meuAvatar.genero !== 1;
-    const veste = meuAvatar.genero === 1 && meuAvatar.pronto > 0 && LINHAS_PRONTO.includes(chave);
-    linha.style.display = so_f || veste ? 'none' : '';
+    const veste = meuAvatar.pronto > 0 && LINHAS_PRONTO.includes(chave);
+    linha.style.display = veste ? 'none' : '';
   });
 }
 

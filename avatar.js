@@ -33,8 +33,9 @@
   // Modelos 3D de carro (Kenney Car Kit, CC0): o nome aqui é o do menu; o arquivo fica em avatar3d.js
   const MODELOS_CARRO = ['Sedan', 'Esportivo', 'SUV', 'Táxi', 'Polícia', 'Van'];
 
-  // Personagens prontos (só feminino, pack Quaternius Women, CC0): 0 = montar o boneco peça por peça
-  const PRONTOS = ['Personalizado', 'Aventureira', 'Formal', 'Medieval', 'Punk', 'Sci-Fi', 'Soldado', 'Terno', 'Bruxa', 'Operária'];
+  // Personagens prontos (Quaternius, CC0): 0 = montar o boneco peça por peça; 1-9 = feminino (Women); 10-18 = masculino (Men)
+  const PRONTOS = ['Personalizado', 'Aventureira', 'Formal', 'Medieval', 'Punk', 'Sci-Fi', 'Soldado', 'Terno', 'Bruxa', 'Operária',
+    'Aventureiro', 'Rei', 'Fazendeiro', 'Praia', 'Operário', 'Punk', 'Swat', 'Terno', 'Astronauta'];
 
   const OPCOES = {
     pronto: PRONTOS, genero: GENEROS, pele: PELE, corCabelo: COR_CABELO, camisa: CAMISA,

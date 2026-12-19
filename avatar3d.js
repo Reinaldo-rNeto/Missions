@@ -179,8 +179,9 @@ function acessorios(modelo, cena, av, O) {
 
 // Cria o modelo 3D de um marcador (tipo 'pe' ou 'carro') com as cores do avatar
 // Arquivos dos personagens prontos, na ordem de Avatar.OPCOES.pronto (índice 0 = personalizado, sem arquivo próprio)
-const ARQUIVOS_PRONTO = [null, 'adventurer', 'formal', 'medieval', 'punk', 'scifi', 'soldier', 'suit', 'witch', 'worker'];
-const prontoAtivo = av => av.genero === 1 && av.pronto > 0;
+const ARQUIVOS_PRONTO = [null, 'adventurer', 'formal', 'medieval', 'punk', 'scifi', 'soldier', 'suit', 'witch', 'worker',
+  'm-adventurer', 'm-king', 'm-farmer', 'm-beach', 'm-worker', 'm-punk', 'm-swat', 'm-suit', 'm-spacesuit']; // 10-18: masculinos
+const prontoAtivo = av => av.pronto > 0; // o índice já pertence a um gênero (1-9 fem, 10-18 masc); o app zera ao trocar de gênero
 const arquivoPe = av => prontoAtivo(av) ? 'modelos/prontos/' + ARQUIVOS_PRONTO[av.pronto] + '.glb'
   : av.genero === 1 ? 'modelos/casual-f.glb' : 'modelos/casual.glb'; // feminino: Quaternius Women (CC0)
 
