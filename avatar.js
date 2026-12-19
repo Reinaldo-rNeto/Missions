@@ -92,8 +92,9 @@
 
   // Ícone do Leaflet: boneco ou carro, com etiqueta de nome e classe do modo (anima andando)
   function icone(av, modo, nome, parceiro) {
-    const html = '<div class="boneco ' + (modo === 'carro' ? 'carro' : 'pe') + (parceiro ? ' parceiro' : '') + '">' +
-      '<div class="corpo">' + svg(av, modo) + '</div>' +
+    const limpo = limpar(av);
+    const html = '<div data-av="' + Object.values(limpo).join(',') + '" data-modo="' + (modo === 'carro' ? 'carro' : 'pe') + '" class="boneco ' + (modo === 'carro' ? 'carro' : 'pe') + (parceiro ? ' parceiro' : '') + '">' +
+      '<div class="corpo">' + svg(limpo, modo) + '</div>' +
       (nome ? '<span class="rotulo"></span>' : '') + '</div>';
     return L.divIcon({ className: '', html, iconSize: [68, 64], iconAnchor: [34, 58] });
   }
@@ -105,9 +106,12 @@
   }
 
   // Vira o boneco para o lado em que ele anda (esquerda/direita)
-  function virar(marker, dLng) {
+  function virar(marker, dLng, dLat, lat) {
     const c = marker.getElement() && marker.getElement().querySelector('.corpo');
-    if (c && Math.abs(dLng) > 1e-7) c.style.transform = dLng < 0 ? 'scaleX(-1)' : 'scaleX(1)';
+    if (!c || Math.abs(dLng) + Math.abs(dLat) < 1e-7) return;
+    // Rumo em radianos (0 = norte, pi/2 = leste): o avatar3d.js usa para girar o modelo 3D
+    c.dataset.rumo = Math.atan2(dLng * Math.cos(lat * Math.PI / 180), dLat);
+    if (!c.dataset.tresd) c.style.transform = dLng < 0 ? 'scaleX(-1)' : 'scaleX(1)';
   }
 
   // Move o marcador até o destino em "ms" milissegundos (o boneco desliza, não teleporta)
@@ -120,7 +124,7 @@
     if (Math.abs(de.lat - fim.lat) + Math.abs(de.lng - fim.lng) > 0.01 || matchMedia('(prefers-reduced-motion: reduce)').matches) {
       marker.setLatLng(destino); return;
     }
-    virar(marker, fim.lng - de.lng);
+    virar(marker, fim.lng - de.lng, fim.lat - de.lat, de.lat);
     const t0 = performance.now();
     const passo = agora => {
       const k = Math.min(1, (agora - t0) / ms);

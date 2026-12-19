@@ -189,3 +189,7 @@ select option { color: #000; }
 @keyframes vibra { from { translate: 0 0; } to { translate: 0 -1px; } }
 @keyframes gira { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) { .boneco * { animation: none !important; } }
+
+/* Boneco 3D (avatar3d.js): o canvas substitui o SVG; sem quicar, o modelo ja anima */
+.boneco .corpo.tresd { animation: none !important; }
+.boneco .corpo canvas { display: block; width: 84px; height: 84px; margin-bottom: -14px; }
