@@ -276,11 +276,11 @@ function renderCloud() {
     box.append(el('p', 'place-info', 'Sincronização desligada: falta o arquivo config.js. O app segue só neste aparelho.'));
   } else if (!i.logado) {
     box.append(
-      el('p', 'place-info', 'Entre com seu e-mail para sincronizar com o outro celular.'),
+      el('p', 'place-info', 'Entre ou crie sua conta para sincronizar com o outro celular.'),
       campo('cEmail', 'E-mail', { type: 'email', autocomplete: 'email', placeholder: 'voce@email.com' }),
-      botao('Enviar link', () => Nuvem.enviarLink($('cEmail').value), true),
-      campo('cToken', 'Código do e-mail (opcional)', { inputMode: 'numeric', maxLength: 8, placeholder: '123456' }),
-      botao('Confirmar código', () => Nuvem.confirmarCodigo($('cEmail').value, $('cToken').value)),
+      campo('cSenha', 'Senha (mínimo 8 caracteres)', { type: 'password', autocomplete: 'current-password' }),
+      botao('Entrar', () => Nuvem.entrar($('cEmail').value, $('cSenha').value), true),
+      botao('Criar conta', () => Nuvem.criarConta($('cEmail').value, $('cSenha').value)),
     );
   } else if (!i.codigo) {
     // Nome fica salvo no aparelho para não digitar de novo
